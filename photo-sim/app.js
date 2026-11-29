@@ -239,7 +239,8 @@ function drawOSD() {
 // ---------------- map ----------------
 const map = $('map'), mg = map.getContext('2d');
 function mapView() {
-  return S.mapZoom === 'near' ? { cx: 0, cz: 9, sc: map.width / 34 } : { cx: 0, cz: 30, sc: map.width / 130 };
+  // near view spans ~±10 m vertically; centre it so the subject (z = 0) sits below the tower label row
+  return S.mapZoom === 'near' ? { cx: 0, cz: 7, sc: map.width / 34 } : { cx: 0, cz: 30, sc: map.width / 130 };
 }
 function w2m(x, z) { const v = mapView(); return [map.width / 2 + (x - v.cx) * v.sc, map.height / 2 + (z - v.cz) * v.sc]; }
 function m2w(px, py) { const v = mapView(); return [(px - map.width / 2) / v.sc + v.cx, (py - map.height / 2) / v.sc + v.cz]; }
