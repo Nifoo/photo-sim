@@ -120,7 +120,7 @@ function loadCard(c, applyStart = true) {
 }
 function applySetup(st) {
   Object.assign(S, { lens: st.lens, f: st.f, x: st.x, z: st.z, yaw: st.yaw || 0, pitch: st.pitch || 0, mode: st.mode, N: st.N, iso: st.iso, isoAuto: !!st.isoAuto, comp: 0, af: true, afPoint: null });
-  S.review = false; markGeom(); syncUI();
+  S.review = false; buildLensBag(); markGeom(); syncUI(); // "Apply target setup" can switch lens
 }
 let hintLevel = 0;
 function showHelp(kind) {
@@ -145,7 +145,7 @@ function setLens(id) {
   const L = LENSES[id]; S.lens = id;
   S.f = Math.min(L.fmax, Math.max(L.fmin, S.f));
   if (S.N < L.nmin) S.N = L.nmin;
-  buildLensBag(); markGeom(); syncUI();
+  S.review = false; buildLensBag(); markGeom(); syncUI();
 }
 function focalList() { const L = LENSES[S.lens]; return FOCALS.filter(f => f >= L.fmin && f <= L.fmax); }
 function step(arr, v, d) { let i = arr.indexOf(nearest(arr, v)); i = Math.min(arr.length - 1, Math.max(0, i + d)); return arr[i]; }
@@ -182,6 +182,14 @@ function dofRange() {
   const fm = v => v === Infinity ? '∞' : v >= 10000 ? (v / 1000).toFixed(0) + ' m' : (v / 1000).toFixed(2) + ' m';
   return fm(near) + ' – ' + fm(far);
 }
+// Background blur readout: blur-disc diameter of the typical background, in pixels on the
+// 1500×1000 shot. Makes small changes visible (e.g. 24mm f/4 → f/16 is 1.2 → 0.3 px: real, but invisible).
+function bgBlurText() {
+  if (S.bgDist == null) return 'BG —';
+  const px = eng.cocPx(spec(), S.bgDist, 1000);
+  const word = px < 1.5 ? 'sharp' : px < 5 ? 'slight' : px < 15 ? 'soft' : 'strong';
+  return `BG blur ${px < 10 ? px.toFixed(1) : Math.round(px)} px · ${word}`;
+}
 function drawOSD() {
   const off = S.mode === 'M' ? meterOffset() : (S.clampWarn ? meterOffset() : S.comp);
   let ticks = '';
@@ -190,7 +198,7 @@ function drawOSD() {
   const shake = !S.tripod && S.t > 1 / Math.max(60, S.f) * 1.01 ? ' <span class="blink">⚠ shake</span>' : '';
   $('osd').innerHTML = `<b>${S.mode}</b><span class="${shBlink}">${fmtShutter(S.t)}</span><span class="${apBlink}">f/${S.N}</span><span>ISO ${S.iso}</span>
     <span class="meter">${ticks}</span><span>${off > 0.05 ? '+' : off < -0.05 ? '−' : ''}${Math.abs(off).toFixed(1)} EV</span>${shake}<span class="sp"></span>
-    <span>${S.f}mm</span><span>DOF ${dofRange()}</span>`;
+    <span>${S.f}mm</span><span>DOF ${dofRange()}</span><span>${bgBlurText()}</span>`;
   $('osdtop').innerHTML = S.review ? 'REVIEW — click or change any setting to go back to live view' : (S.af ? (S.afPoint ? 'AF · point' : 'AF · eye') : 'MF · focus peaking') + (S.focusTooClose ? ' · <span style="color:#ff6b5b">too close to focus</span>' : '');
 }
 
@@ -227,7 +235,9 @@ function drawMap() {
   g.fillStyle = '#ffd36b'; for (const b of eng.bulbs) { const [px, py] = w2m(b.x, b.z); g.beginPath(); g.arc(px, py, 1.6, 0, 6.28); g.fill(); }
   // FOV wedge
   const cam = [S.x, S.z]; const [cx, cy] = w2m(...cam);
-  const aim = eng.subjectAimPoint(); const base = Math.atan2(aim.x - S.x, aim.z - S.z) - (S.yaw * Math.PI / 180);
+  // use the real camera direction (yaw/pitch nudges are local rotations; re-deriving the angle got the sign wrong)
+  eng.baseCamera(spec(), 3, 2); const fwd = eng.cam.getWorldDirection(new THREE.Vector3());
+  const base = Math.atan2(fwd.x, fwd.z);
   const hf = Math.atan(SENSOR.w / 2 / S.f);
   g.fillStyle = 'rgba(232,176,74,.18)'; g.strokeStyle = 'rgba(232,176,74,.8)'; g.lineWidth = 1.5;
   const R = 2000; g.beginPath(); g.moveTo(cx, cy);
@@ -247,7 +257,7 @@ function clampPos() {
   const d = Math.hypot(S.x, S.z); if (d < 0.9) { S.x *= 0.9 / d; S.z *= 0.9 / d; }
 }
 let mapDrag = false;
-const mapEvt = e => { const r = map.getBoundingClientRect(); const px = (e.clientX - r.left) * map.width / r.width, py = (e.clientY - r.top) * map.height / r.height; const [x, z] = m2w(px, py); S.x = x; S.z = z; clampPos(); markGeom(); syncUI(); };
+const mapEvt = e => { const r = map.getBoundingClientRect(); const px = (e.clientX - r.left) * map.width / r.width, py = (e.clientY - r.top) * map.height / r.height; const [x, z] = m2w(px, py); S.x = x; S.z = z; clampPos(); S.review = false; markGeom(); syncUI(); };
 map.addEventListener('pointerdown', e => { mapDrag = true; map.setPointerCapture(e.pointerId); mapEvt(e); });
 map.addEventListener('pointermove', e => { if (mapDrag) mapEvt(e); });
 map.addEventListener('pointerup', () => { mapDrag = false; });
@@ -278,8 +288,9 @@ vf.addEventListener('pointerup', e => {
   const sp = spec(); eng.baseCamera(sp, eng.preview.w, eng.preview.h);
   const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(nx, ny), eng.cam);
   const hits = rc.intersectObjects(eng.scene.children, true);
-  S.afPoint = hits.length ? hits[0].point.clone() : null;
-  if (!hits.length) { S.af = true; }
+  // nothing hit = sky: focus at infinity rather than silently falling back to eye AF
+  S.afPoint = hits.length ? hits[0].point.clone() : rc.ray.at(5000, new THREE.Vector3()); // inside the 6 km far plane so the AF box still projects
+  S.review = false;
   markGeom(); syncUI();
 });
 vf.addEventListener('wheel', e => { e.preventDefault(); const fl = focalList(); if (fl.length < 2) return; S.f = step(fl, S.f, e.deltaY > 0 ? -1 : 1); S.review = false; markGeom(); syncUI(); }, { passive: false });
@@ -291,22 +302,23 @@ bindDial('d-ap', d => { const L = LENSES[S.lens]; S.N = step(APERTURES.filter(a 
 bindDial('d-sh', d => { S.t = step(SHUTTERS, S.t, d); solveExposure(); });
 bindDial('d-iso', d => { S.iso = step(ISOS, S.iso, d); solveExposure(); });
 bindDial('d-comp', d => { S.comp = step(COMPS, S.comp, d); solveExposure(); });
-$('isoauto').onclick = () => { S.isoAuto = !S.isoAuto; solveExposure(); syncUI(); };
+$('isoauto').onclick = () => { S.isoAuto = !S.isoAuto; S.review = false; solveExposure(); syncUI(); };
 $('afmf').onclick = () => { S.af = !S.af; if (!S.af) S.mfDist = S.focus; S.review = false; markGeom(); syncUI(); };
 $('mfr').oninput = e => { S.mfDist = sliderToDist(+e.target.value / 1000); S.review = false; markGeom(); syncUI(); };
 document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { S.mode = b.dataset.m; S.comp = S.mode === 'M' ? 0 : S.comp; solveExposure(); S.review = false; markGeom(); syncUI(); });
-$('tripod').onclick = () => { S.tripod = !S.tripod; solveExposure(); syncUI(); };
-$('metering').onchange = e => { S.metering = e.target.value; markGeom(); syncUI(); };
-$('wb').onchange = e => { S.wb = e.target.value; syncUI(); };
-$('style').onchange = e => { S.style = +e.target.value; syncUI(); };
+$('tripod').onclick = () => { S.tripod = !S.tripod; S.review = false; solveExposure(); syncUI(); };
+$('metering').onchange = e => { S.metering = e.target.value; S.review = false; markGeom(); syncUI(); };
+$('wb').onchange = e => { S.wb = e.target.value; S.review = false; syncUI(); };
+$('style').onchange = e => { S.style = +e.target.value; S.review = false; syncUI(); };
 $('mapzoom').onclick = () => { S.mapZoom = S.mapZoom === 'near' ? 'far' : 'near'; drawMap(); syncUI(); };
-$('recenter').onclick = () => { S.yaw = 0; S.pitch = 0; markGeom(); syncUI(); };
+$('recenter').onclick = () => { S.yaw = 0; S.pitch = 0; S.review = false; markGeom(); syncUI(); };
 $('bHint').onclick = () => showHelp('hint'); $('bReveal').onclick = () => showHelp('reveal'); $('bAlts').onclick = () => showHelp('alts');
 $('bApply').onclick = () => { if (S.card.target) applySetup(S.card.target); };
 $('shoot').onclick = () => shoot();
 $('tgtinset').onclick = () => $('cmp').scrollIntoView({ behavior: 'smooth', block: 'center' });
 window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  // the MF range slider keeps focus after a drag; don't let it swallow WASD / Space
+  if (e.target.tagName === 'SELECT' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
   const k = e.key.toLowerCase(); const st = e.shiftKey ? 2 : (S.mapZoom === 'near' ? 0.25 : 1);
   if (k === ' ') { e.preventDefault(); shoot(); return; }
   const mv = { w: [0, -st], s: [0, st], a: [-st, 0], d: [st, 0] }[k];
@@ -357,6 +369,7 @@ function frame() {
     const m = eng.meter(set, S.metering); S.meterEV = eng.correctEV(m.Lavg); S.meterRGB = m.rgb;
     solveExposure(); updateFocus();
     eng.renderBase(set, spec());
+    S.bgDist = eng.backgroundDistance(set, S.focus);
     eng.resetAccum(set);
     prevMax = Math.min(160, eng.samplesFor({ ...spec(), shakeOn: false }, set.h));
     eng.postDOF(set, spec());
@@ -391,12 +404,14 @@ async function shoot() {
   const n = eng.samplesFor(sp, H);
   const banner = $('banner'); banner.style.display = 'block'; banner.textContent = 'Exposing…';
   const dev = devParams(Math.random());
+  // capture settings at shutter press: the dials stay live while the shot develops
+  const L = LENSES[S.lens], cardId = S.card.id;
+  const exif0 = `${L.name} @ ${S.f}mm · f/${S.N} · ${fmtShutter(S.t)} · ISO ${S.iso} · ${S.mode} · ${Math.hypot(S.x, S.z).toFixed(1)} m from her · focus ${S.focus > 500 ? '∞' : S.focus.toFixed(2) + ' m'}${S.tripod ? ' · tripod' : ''}`;
   const t0 = performance.now();
   const c = await eng.shoot(sp, dev, W, H, n, (p) => { $('prog').style.width = (p * 100) + '%'; banner.textContent = `Developing… ${Math.round(p * 100)}%`; }, Math.max(2, perFrame));
   $('prog').style.width = '0'; banner.style.display = 'none';
   const rv = $('review'); rv.width = W; rv.height = H; rv.getContext('2d').drawImage(c, 0, 0);
-  const L = LENSES[S.lens];
-  lastShot = { card: S.card.id, canvas: c, exif: `${L.name} @ ${S.f}mm · f/${S.N} · ${fmtShutter(S.t)} · ISO ${S.iso} · ${S.mode} · ${Math.hypot(S.x, S.z).toFixed(1)} m from her · focus ${S.focus > 500 ? '∞' : S.focus.toFixed(2) + ' m'}${S.tripod ? ' · tripod' : ''} · ${n} samples, ${((performance.now() - t0) / 1000).toFixed(1)} s` };
+  lastShot = { card: cardId, canvas: c, exif: `${exif0} · ${n} samples, ${((performance.now() - t0) / 1000).toFixed(1)} s` };
   S.shooting = false; $('shoot').disabled = false;
   S.review = true; vf.classList.add('reviewing'); drawCompare(); drawOSD();
   markGeom();

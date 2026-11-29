@@ -11,6 +11,8 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
+While editing, prefer `python tools/serve.py 8000` from the repo root: it sends `Cache-Control: no-store`, so the browser doesn't keep serving stale copies of `app.js` / `engine.js`.
+
 ## Files
 
 - `index.html`: layout and styles
@@ -21,6 +23,7 @@ python3 -m http.server 8000
   - develop pass: exposure from N/t/ISO, Poisson + read noise, clipping, white balance, tone curve, picture styles
   - live preview: cheap single-pass DOF until the accumulation converges
   - metering: log-average luminance, matrix or spot
+  - background-blur readout: median depth behind the focus plane (from a 48×32 depth readback), shown in the on-screen display as blur-disc px on the 1500×1000 shot
 - `three.module.js`, `jsm/`: three.js r170 and the glTF loader
 - `assets/`
   - `sky_rgb.png` + `sky_exp.png`: "Spruit Sunrise" HDRI (Poly Haven, CC0), stored losslessly as RGBE across two PNGs. The artifact host doesn't serve `.hdr` files.

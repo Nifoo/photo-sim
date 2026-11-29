@@ -97,6 +97,17 @@ void main(){
   gl_FragColor = vec4(o, 1.0);
 }`;
 
+// linear view depth (m) of the base render, for the background-blur readout; sky = 1e6
+const depthFS = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D tDepth; uniform float near, far;
+void main(){
+  float z = texture2D(tDepth, vUv).x;
+  float d = z >= 0.99999 ? 1e6 : (2.0*near*far)/(far+near-(z*2.0-1.0)*(far-near));
+  gl_FragColor = vec4(d, 0.0, 0.0, 1.0);
+}`;
+
 // ---------- helpers ----------
 function kelvinRGB(T) {
   T /= 100; let r, g, b;
@@ -145,6 +156,9 @@ export class Engine {
     this.copyMat = new THREE.MeshBasicMaterial({ map: null, depthTest: false, depthWrite: false });
     this.meterRT = new THREE.WebGLRenderTarget(48, 32, { type: THREE.FloatType, depthBuffer: false });
     this.meterBuf = new Float32Array(48 * 32 * 4);
+    this.depthMat = new THREE.ShaderMaterial({ vertexShader: quadVS, fragmentShader: depthFS, uniforms: { tDepth: { value: null }, near: { value: 0.1 }, far: { value: 6000 } }, depthTest: false, depthWrite: false });
+    this.depthRT = new THREE.WebGLRenderTarget(48, 32, { type: THREE.FloatType, depthBuffer: false });
+    this.depthBuf = new Float32Array(48 * 32 * 4);
     this.K = 1;
     this.preview = null;
   }
@@ -564,6 +578,21 @@ export class Engine {
     }
     const Lavg = Math.exp(s / ws);
     return { Lavg, rgb };
+  }
+
+  // Typical background distance in the current frame: median depth of the 48×32 grid cells that lie
+  // clearly behind the focus plane (sky counts as infinity). null if nothing is behind the subject.
+  backgroundDistance(set, focus) {
+    const u = this.depthMat.uniforms; u.tDepth.value = set.base.depthTexture;
+    this.quad.material = this.depthMat;
+    this.renderer.setRenderTarget(this.depthRT); this.renderer.render(this.quadScene, this.quadCam);
+    this.renderer.readRenderTargetPixels(this.depthRT, 0, 0, 48, 32, this.depthBuf);
+    this.renderer.setRenderTarget(null);
+    const behind = [];
+    for (let i = 0; i < 48 * 32; i++) { const d = this.depthBuf[i * 4]; if (d > focus * 1.3 + 0.5) behind.push(d); }
+    if (behind.length < 20) return null; // subject (or foreground) fills the frame
+    behind.sort((a, b) => a - b);
+    return behind[behind.length >> 1];
   }
 
   // exposure multiplier from settings
