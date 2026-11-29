@@ -6,82 +6,114 @@
 <title>Photo Sim — camera practice</title>
 <script type="importmap">{"imports":{"three":"./three.module.js"}}</script>
 <style>
-:root{--bg:#141414;--panel:#1d1d1d;--panel2:#252525;--line:#333;--line2:#444;--txt:#e9e6e0;--mut:#9a958c;--dim:#6f6b64;--acc:#e8b04a;--auto:#6fb7ff;--warn:#ff6b5b;--r:8px}
+:root{--bg:#141414;--panel:#1d1d1d;--panel2:#252525;--line:#333;--line2:#444;--txt:#e9e6e0;--mut:#9a958c;--dim:#6f6b64;--acc:#e8b04a;--auto:#6fb7ff;--warn:#ff6b5b;--r:8px;--side:360px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Noto Sans SC",sans-serif}
 button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{border-color:#666}
 button.on{background:#3a2f17;border-color:var(--acc);color:var(--acc)}
 select{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:3px 6px}
-.app{max-width:1440px;margin:0 auto;padding:12px 14px 30px;display:flex;flex-direction:column;gap:10px}
+.app{max-width:1480px;margin:0 auto;padding:12px 14px 30px;display:flex;flex-direction:column;gap:10px}
 .top{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px}
 .top .title{flex:1;min-width:0}
 .top .title b{font-size:15px;font-weight:600}
 .top .title .goal{color:var(--mut)}
-.modes{display:flex;gap:4px}
-.modes button{width:34px;font-weight:600}
-.main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:10px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) var(--side);gap:10px}
+.left{display:flex;flex-direction:column;gap:10px;min-width:0}
+
+/* viewfinder */
 .vfwrap{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:3/2;border:1px solid var(--line);user-select:none;touch-action:none}
 .vfwrap > canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#review{display:none;object-fit:contain}
+#ghost{pointer-events:none;opacity:0;transition:opacity .15s}
+.vfwrap.ghost #ghost{opacity:.42}
+.vfwrap.peek #ghost{opacity:1}
+#review{display:none}
 .vfwrap.reviewing #review{display:block}
+.vfwrap.reviewing #ghost{opacity:0}
+.cmpline{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:50%;pointer-events:none;display:none;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.cmpline::after{content:"◀ ▶";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;color:#111;font-size:10px;padding:3px 5px;border-radius:10px;white-space:nowrap}
+.vtag{position:absolute;bottom:32px;font-size:11px;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:4px;display:none;pointer-events:none}
+.vtag.l{left:10px}.vtag.r{right:10px}
+.vfwrap.comparing .cmpline,.vfwrap.comparing .vtag{display:block}
 .osd{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;padding:6px 12px;background:linear-gradient(transparent,rgba(0,0,0,.65));font:12px/1.2 ui-monospace,Menlo,monospace;color:#f3f0e8;pointer-events:none}
 .osd .sp{flex:1}
-.osd .blink{color:var(--warn);animation:bl .6s steps(2) infinite}
+.osd .blink,.blink{color:var(--warn);animation:bl .6s steps(2) infinite}
 @keyframes bl{50%{opacity:.2}}
 .meter{display:flex;align-items:flex-end;gap:2px;height:14px}
 .meter i{display:block;width:2px;height:5px;background:#bbb}
 .meter i.mj{height:9px}
 .meter i.cur{background:var(--acc);height:14px;width:3px}
-.osdtop{position:absolute;top:8px;left:10px;font:12px ui-monospace,Menlo,monospace;color:#f3f0e8;text-shadow:0 1px 2px #000;pointer-events:none}
+.osdtop{position:absolute;top:8px;left:10px;right:10px;font:12px ui-monospace,Menlo,monospace;color:#f3f0e8;text-shadow:0 1px 2px #000;pointer-events:none}
+.osdtop .exif{color:#cfc9bd;margin-top:2px}
 .afbox{position:absolute;width:46px;height:46px;border:2px solid #7dff8a;border-radius:4px;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
-.afbox.mf{display:none}
-.tgtinset{position:absolute;top:8px;right:8px;width:150px;border:1px solid rgba(255,255,255,.35);border-radius:6px;overflow:hidden;background:#111;cursor:pointer}
-.tgtinset canvas,.tgtinset img{display:block;width:100%}
-.tgtinset span{position:absolute;left:6px;top:3px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
+.afbox.mf,.vfwrap.reviewing .afbox{display:none}
 .progress{position:absolute;left:0;top:0;height:3px;background:var(--acc);width:0;transition:width .1s}
 .banner{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:rgba(0,0,0,.6);padding:8px 14px;border-radius:6px;font-size:13px;pointer-events:none;display:none}
-.side{display:flex;flex-direction:column;gap:10px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px}
-.card h4{margin:0 0 8px;font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;gap:6px}
-.card h4 .sp{flex:1}
-.lensbag{display:flex;flex-wrap:wrap;gap:6px}
-.lensbag button{font-size:12px}
-#map{width:100%;border-radius:6px;display:block;cursor:crosshair;background:#2f3b22}
-.row{display:flex;align-items:center;gap:8px;margin:4px 0}
-.row label{color:var(--mut);min-width:70px}
-.row .grow{flex:1}
-.dials{display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
-.dial{flex:1;min-width:0;padding:7px 6px;text-align:center;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:3px;align-items:center}
-.dial .lbl{font-size:11px;color:var(--mut);display:flex;gap:6px;align-items:center}
+
+/* camera body: mode dial + command wheels + shutter, then the Fn row */
+.body{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.dials{display:flex;align-items:stretch}
+.dial{flex:1;min-width:0;padding:7px 0 6px;text-align:center;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:3px;align-items:stretch}
+.dial .lbl{font-size:11px;color:var(--mut);display:flex;gap:6px;align-items:center;justify-content:center;height:20px}
 .dial .val{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dial .val.auto{color:var(--auto)}
 .dial .val.auto::after{content:" auto";font-size:10px;font-weight:500}
-.dial .btns{display:flex;gap:4px}
-.dial .btns button{padding:0 9px;line-height:20px}
-.dial.disabled .btns button{opacity:.35;pointer-events:none}
-.dial input[type=range]{width:100%}
-.mini{font-size:11px;padding:1px 6px}
+.dial.mode{flex:0 0 96px;background:#191919}
+.dial.mode .val{font-size:22px;color:var(--acc);line-height:24px}
+.mini{font-size:11px;padding:0 6px;line-height:18px}
+/* the command wheel: a scale that scrolls under a fixed centre mark */
+.wheel{position:relative;height:30px;overflow:hidden;cursor:ew-resize;outline:none;margin:0 4px;border-radius:4px;background:linear-gradient(90deg,#161616,#232323 30%,#232323 70%,#161616);touch-action:none}
+.wheel:focus-visible{box-shadow:0 0 0 1px var(--acc)}
+.wheel::before{content:"";position:absolute;left:50%;top:0;width:0;height:0;border:5px solid transparent;border-top-color:var(--acc);transform:translateX(-50%);z-index:2}
+.wheel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--panel) 0,transparent 12%,transparent 88%,var(--panel) 100%);pointer-events:none;z-index:1}
+.strip{position:absolute;left:0;top:0;height:100%;transition:transform .12s ease-out;white-space:nowrap}
+.strip.nodelay{transition:none}
+.strip .c{position:absolute;top:0;height:100%}
+.strip .c i{position:absolute;left:50%;bottom:4px;width:1px;height:5px;background:#666}
+.strip .c.mj i{height:8px;background:#999}
+.strip .c b{position:absolute;left:50%;top:3px;transform:translateX(-50%);font-size:10px;font-weight:500;color:#aaa;white-space:nowrap}
+.strip .c.cur b{color:var(--acc);font-weight:700}
+.strip .c.cur i{background:var(--acc)}
+.dial.disabled .wheel{cursor:default;opacity:.4}
 .shutterbtn{display:flex;align-items:center;justify-content:center;padding:0 16px}
 .shutterbtn button{width:62px;height:62px;border-radius:50%;background:#d8d3c8;border:4px solid #555;color:#222;font-weight:700;font-size:11px;padding:0}
 .shutterbtn button:active{transform:scale(.96)}
 .shutterbtn button:disabled{opacity:.5}
-.bottom{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:10px}
-.cmp{position:relative;aspect-ratio:3/2;background:#0b0b0b;border-radius:6px;overflow:hidden}
-.cmp canvas{position:absolute;inset:0;width:100%;height:100%;cursor:ew-resize}
-.cmp .tag{position:absolute;top:6px;font-size:11px;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:4px}
-.cmp .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim)}
-.cmpline{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:50%;pointer-events:none}
-.exif{font:12px ui-monospace,Menlo,monospace;color:var(--mut);margin-top:6px;min-height:18px}
-.reveal p{margin:6px 0}
-.reveal .hidden{display:none}
-.reveal .box{background:var(--panel2);border-radius:6px;padding:8px;margin-top:6px}
-.reveal .box b{color:var(--acc)}
+.fnrow{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:7px 12px;border-top:1px solid var(--line)}
+.fnrow label{color:var(--mut);font-size:11px;margin-right:5px}
+.fnrow .sp{flex:1}
+
+/* side panel: its height follows the left column; the target card absorbs the difference */
+.side{position:relative;min-width:0}
+.sidein{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.card h4{margin:0 0 8px;font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;gap:6px}
+.card h4 .sp{flex:1}
+.card h4 button{text-transform:none;letter-spacing:0}
+.tcard{flex:1 0 auto;display:flex;flex-direction:column;min-height:0}
+.tcard .timg{position:relative;border-radius:6px;overflow:hidden;background:#111;aspect-ratio:3/2;cursor:zoom-in;user-select:none;touch-action:none}
+.tcard canvas{display:block;width:100%;height:100%}
+.tcard .timg span{position:absolute;right:6px;bottom:5px;font-size:10.5px;background:rgba(0,0,0,.55);padding:1px 6px;border-radius:4px;pointer-events:none}
+.helpbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.helpbtns button{font-size:12px;padding:3px 8px}
+.hintbox{flex:1 1 0;min-height:24px;overflow:auto;margin-top:4px}
+.hintbox p{margin:6px 0}
+.hintbox .box{background:var(--panel2);border-radius:6px;padding:8px;margin-top:6px}
+.hintbox .box b{color:var(--acc)}
+.freeinfo{color:var(--mut);padding:4px 0}
+.lensbag{display:flex;flex-wrap:wrap;gap:6px}
+.lensbag button{font-size:12px}
+#map{width:100%;border-radius:6px;display:block;cursor:crosshair;background:#2f3b22}
+.row{display:flex;align-items:center;gap:8px;margin:4px 0}
+.row label{color:var(--mut)}
+.row .grow{flex:1}
 .loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:9;font-size:14px}
 .loading small{color:var(--mut)}
 kbd{font:11px ui-monospace,monospace;background:#2a2a2a;border:1px solid #444;border-radius:3px;padding:0 4px}
 .help{color:var(--dim);font-size:11.5px}
-@media (max-width:1050px){.main,.bottom{grid-template-columns:1fr}}
+@media (max-width:1400px){.fnrow .keys{display:none}}
+@media (max-width:1050px){.main{grid-template-columns:1fr}.sidein{position:static}}
+@media (max-width:760px){.top{flex-wrap:wrap}.top select{width:100%}.osd{flex-wrap:wrap;gap:4px 10px;font-size:10.5px}.dials{flex-wrap:wrap}.dial{flex:1 0 33%;border-bottom:1px solid var(--line)}.dial.mode{flex:1 0 33%}.shutterbtn{flex:1 0 100%;padding:8px}}
 </style>
 </head>
 <body>
@@ -90,65 +122,64 @@ kbd{font:11px ui-monospace,monospace;background:#2a2a2a;border:1px solid #444;bo
   <div class="top">
     <select id="cardsel" title="Practice card"></select>
     <div class="title"><b id="ctitle"></b> <span id="czh" style="color:var(--acc)"></span><div class="goal" id="cgoal"></div></div>
-    <div class="modes" id="modes"><button data-m="P">P</button><button data-m="A">A</button><button data-m="S">S</button><button data-m="M">M</button></div>
   </div>
 
   <div class="main">
-    <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+    <div class="left">
       <div class="vfwrap" id="vf">
         <canvas id="gl"></canvas>
+        <canvas id="ghost" width="900" height="600"></canvas>
         <canvas id="review"></canvas>
+        <div class="cmpline" id="cmpLine"></div>
+        <span class="vtag l">Your shot</span><span class="vtag r">Target</span>
         <div class="afbox" id="afbox"></div>
         <div class="osdtop" id="osdtop"></div>
-        <div class="tgtinset" id="tgtinset" title="Target — click to compare"><span>Target</span><canvas id="tgtthumb" width="300" height="200"></canvas></div>
         <div class="banner" id="banner"></div>
         <div class="progress" id="prog"></div>
         <div class="osd" id="osd"></div>
       </div>
-      <div class="dials" id="dials">
-        <div class="dial" id="d-focal"><div class="lbl">Focal length</div><div class="val" id="v-focal"></div><div class="btns"><button data-d="-1">−</button><button data-d="1">+</button></div></div>
-        <div class="dial" id="d-ap"><div class="lbl">Aperture</div><div class="val" id="v-ap"></div><div class="btns"><button data-d="-1">−</button><button data-d="1">+</button></div></div>
-        <div class="dial" id="d-sh"><div class="lbl">Shutter</div><div class="val" id="v-sh"></div><div class="btns"><button data-d="-1">−</button><button data-d="1">+</button></div></div>
-        <div class="dial" id="d-iso"><div class="lbl">ISO <button class="mini" id="isoauto">Auto</button></div><div class="val" id="v-iso"></div><div class="btns"><button data-d="-1">−</button><button data-d="1">+</button></div></div>
-        <div class="dial" id="d-comp"><div class="lbl">Exp. comp.</div><div class="val" id="v-comp"></div><div class="btns"><button data-d="-1">−</button><button data-d="1">+</button></div></div>
-        <div class="dial" id="d-focus"><div class="lbl">Focus <button class="mini" id="afmf">AF</button></div><div class="val" id="v-focus"></div><input type="range" id="mfr" min="0" max="1000" step="1"></div>
-        <div class="shutterbtn"><button id="shoot" title="Take the photo (Space)">SHOOT</button></div>
+
+      <div class="body">
+        <div class="dials" id="dials">
+          <div class="dial mode" id="d-mode"><div class="lbl">Mode</div><div class="val" id="v-mode"></div><div class="wheel" tabindex="0"></div></div>
+          <div class="dial" id="d-focal"><div class="lbl">Focal length</div><div class="val" id="v-focal"></div><div class="wheel" tabindex="0"></div></div>
+          <div class="dial" id="d-ap"><div class="lbl">Aperture</div><div class="val" id="v-ap"></div><div class="wheel" tabindex="0"></div></div>
+          <div class="dial" id="d-sh"><div class="lbl">Shutter</div><div class="val" id="v-sh"></div><div class="wheel" tabindex="0"></div></div>
+          <div class="dial" id="d-iso"><div class="lbl">ISO <button class="mini" id="isoauto">Auto</button></div><div class="val" id="v-iso"></div><div class="wheel" tabindex="0"></div></div>
+          <div class="dial" id="d-comp"><div class="lbl">Exp. comp.</div><div class="val" id="v-comp"></div><div class="wheel" tabindex="0"></div></div>
+          <div class="dial" id="d-focus"><div class="lbl">Focus <button class="mini" id="afmf">AF</button></div><div class="val" id="v-focus"></div><div class="wheel" tabindex="0"></div></div>
+          <div class="shutterbtn"><button id="shoot" title="Take the photo (Space)">SHOOT</button></div>
+        </div>
+        <div class="fnrow">
+          <span><label>Support</label><button class="mini" id="tripod">Handheld</button></span>
+          <span><label>Metering</label><select id="metering"><option value="matrix">Matrix</option><option value="spot">Spot</option></select></span>
+          <span><label>WB</label><select id="wb"><option value="auto">Auto</option><option value="5500">Daylight 5500K</option><option value="6500">Cloudy 6500K</option><option value="7500">Shade 7500K</option><option value="4000">Fluorescent 4000K</option><option value="3200">Tungsten 3200K</option></select></span>
+          <span><label>Style</label><select id="style"><option value="0">Standard</option><option value="1">Vivid</option><option value="2">Neutral</option><option value="3">Monochrome</option></select></span>
+          <span class="sp"></span>
+          <span class="help keys">Scroll or drag a dial · <kbd>WASD</kbd> move · <kbd>Space</kbd> shoot · <kbd>G</kbd> ghost</span>
+        </div>
       </div>
     </div>
 
-    <div class="side">
+    <div class="side"><div class="sidein">
+      <div class="card tcard" id="tcard">
+        <h4>Target <span class="sp"></span><button class="mini" id="bGhost" title="Overlay the target on the live view (G)">Ghost</button><button class="mini" id="bCompare" title="Compare your last shot with the target">Compare</button></h4>
+        <div id="tbody">
+          <div class="timg" id="timg" title="Hold to see it full size in the viewfinder"><canvas id="tgtthumb" width="600" height="400"></canvas><span>hold to enlarge</span></div>
+          <div class="helpbtns"><button id="bHint">Hint</button><button id="bReveal">Reveal + why</button><button id="bAlts">Other ways</button><button id="bApply">Apply setup</button></div>
+        </div>
+        <div class="freeinfo" id="freeinfo">Free mode — no target. Every lens, every setting.</div>
+        <div class="hintbox" id="hintBox"></div>
+      </div>
       <div class="card"><h4>Position <span class="sp"></span><button class="mini" id="mapzoom">Zoom out</button></h4>
-        <canvas id="map" width="560" height="440"></canvas>
-        <div class="help" style="margin-top:6px">Drag the camera on the map, or use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>. Drag in the viewfinder to adjust framing. Click to set the focus point.</div>
+        <canvas id="map" width="560" height="330" title="Drag on the map or use W A S D (Shift = bigger steps). Drag the viewfinder to frame, click it to focus."></canvas>
         <div class="row"><label>To subject</label><span id="dist" style="font-weight:600"></span><span class="grow"></span><button class="mini" id="recenter">Re-center framing</button></div>
       </div>
       <div class="card"><h4>Lens bag</h4><div class="lensbag" id="lensbag"></div><div class="help" id="lensinfo" style="margin-top:6px"></div></div>
-      <div class="card"><h4>Camera</h4>
-        <div class="row"><label>Support</label><button class="mini" id="tripod">Handheld</button></div>
-        <div class="row"><label>Metering</label><select id="metering"><option value="matrix">Matrix (evaluative)</option><option value="spot">Spot (center)</option></select></div>
-        <div class="row"><label>White balance</label><select id="wb"><option value="auto">Auto</option><option value="5500">Daylight 5500K</option><option value="6500">Cloudy 6500K</option><option value="7500">Shade 7500K</option><option value="4000">Fluorescent 4000K</option><option value="3200">Tungsten 3200K</option></select></div>
-        <div class="row"><label>Picture style</label><select id="style"><option value="0">Standard</option><option value="1">Vivid</option><option value="2">Neutral</option><option value="3">Monochrome</option></select></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="bottom">
-    <div class="card"><h4>Your shot vs target <span class="sp"></span><span style="text-transform:none;letter-spacing:0;font-weight:400">drag to compare</span></h4>
-      <div class="cmp" id="cmp">
-        <canvas id="cmpCanvas" width="1200" height="800"></canvas>
-        <div class="cmpline" id="cmpLine"></div>
-        <span class="tag" style="left:6px">Your shot</span><span class="tag" style="right:6px" id="cmpTgtTag">Target</span>
-        <div class="empty" id="cmpEmpty">Take a shot to compare it with the target</div>
-      </div>
-      <div class="exif" id="exif"></div>
-    </div>
-    <div class="card reveal" id="reveal"><h4>Help</h4>
-      <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="bHint">Hint</button><button id="bReveal">Reveal setup + why</button><button id="bAlts">Other ways</button><button id="bApply">Apply target setup</button></div>
-      <div id="hintBox"></div>
-    </div>
+    </div></div>
   </div>
 </div>
-<div class="help" style="max-width:1440px;margin:0 auto;padding:0 14px 20px">Prototype. Sky and lighting: “Spruit Sunrise” HDRI from Poly Haven (CC0). Character: “mango”, made in VRoid Studio from its built-in presets. Grass texture from the three.js examples. Everything else is generated in code. Rendering: three.js.</div>
+<div class="help" style="max-width:1480px;margin:0 auto;padding:0 14px 20px">Prototype. Sky and lighting: “Spruit Sunrise” HDRI from Poly Haven (CC0). Character: “mango”, made in VRoid Studio from its built-in presets. Grass texture from the three.js examples. Everything else is generated in code. Rendering: three.js.</div>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

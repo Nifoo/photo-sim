@@ -41,6 +41,7 @@ const S = {
   card: CARDS[0], mode: 'A', lens: 'z2470', f: 24, N: 8, t: 1 / 125, iso: 100, isoAuto: false, comp: 0,
   x: 0, z: 5, yaw: 0, pitch: 0, af: true, afPoint: null, mfDist: 5, tripod: false, metering: 'matrix', wb: 'auto', style: 0,
   meterEV: 13, meterRGB: [1, 1, 1], focus: 5, clampWarn: '', review: false, mapZoom: 'near', shooting: false, shakeSeed: 1.3,
+  ghost: false, peek: false,
 };
 const targets = {}; // card id -> canvas
 let lastShot = null;
@@ -113,10 +114,9 @@ function loadCard(c, applyStart = true) {
   buildLensBag();
   $('hintBox').innerHTML = ''; hintLevel = 0;
   const hasT = !!c.target;
-  $('tgtinset').style.display = hasT ? '' : 'none';
-  $('reveal').style.display = hasT ? '' : 'none';
-  $('cmpTgtTag').style.display = hasT ? '' : 'none';
-  drawTargetThumb(); drawCompare();
+  $('tbody').style.display = hasT ? '' : 'none'; $('freeinfo').style.display = hasT ? 'none' : '';
+  $('bGhost').style.display = $('bCompare').style.display = hasT ? '' : 'none';
+  drawTargetThumb();
 }
 function applySetup(st) {
   Object.assign(S, { lens: st.lens, f: st.f, x: st.x, z: st.z, yaw: st.yaw || 0, pitch: st.pitch || 0, mode: st.mode, N: st.N, iso: st.iso, isoAuto: !!st.isoAuto, comp: 0, af: true, afPoint: null });
@@ -148,31 +148,42 @@ function setLens(id) {
   S.review = false; buildLensBag(); markGeom(); syncUI();
 }
 function focalList() { const L = LENSES[S.lens]; return FOCALS.filter(f => f >= L.fmin && f <= L.fmax); }
-function step(arr, v, d) { let i = arr.indexOf(nearest(arr, v)); i = Math.min(arr.length - 1, Math.max(0, i + d)); return arr[i]; }
+// position of v in a value list: exact match, else nearest (log distance only for all-positive lists;
+// the old log-only lookup broke on 0 / negative exposure-comp values and always restarted at −3)
+function idxOf(list, v) {
+  const i = list.indexOf(v); if (i >= 0) return i;
+  const logOK = typeof v === 'number' && v > 0 && list.every(a => a > 0);
+  let bi = 0, bd = Infinity;
+  list.forEach((a, k) => { const d = logOK ? Math.abs(Math.log(a / v)) : Math.abs(a - v); if (d < bd) { bd = d; bi = k; } });
+  return bi;
+}
+function step(arr, v, d) { return arr[Math.min(arr.length - 1, Math.max(0, idxOf(arr, v) + d))]; }
+// MF scale: 3% steps from 25 cm to 200 m, then ∞ (fine enough for f/1.4 portraits, DOF ≈ 15 cm)
+const FOCUS_STEPS = (() => { const a = []; for (let d = 0.25; d < 200; d *= 1.03) a.push(+d.toPrecision(3)); a.push(1e4); return a; })();
+// labelled marks: scale step → the round distance it stands for (3% steps don't land on round numbers)
+const FOCUS_MAJ = new Map([0.3, 0.5, 0.7, 1, 1.5, 2, 3, 5, 7, 10, 15, 20, 30, 50, 100, 1e4].map(m => [FOCUS_STEPS[idxOf(FOCUS_STEPS, m)], m > 500 ? '∞' : String(m)]));
 
+const fmtDist = d => d > 500 ? '∞' : d >= 10 ? d.toFixed(0) + ' m' : d.toFixed(2) + ' m';
 function syncUI() {
-  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
   const autoAp = S.mode === 'S' || S.mode === 'P', autoSh = S.mode === 'A' || S.mode === 'P';
+  $('v-mode').textContent = S.mode;
   $('v-focal').textContent = S.f + 'mm';
-  $('d-focal').classList.toggle('disabled', focalList().length < 2);
-  $('v-ap').textContent = 'f/' + S.N; $('v-ap').classList.toggle('auto', autoAp); $('d-ap').classList.toggle('disabled', autoAp);
-  $('v-sh').textContent = fmtShutter(S.t); $('v-sh').classList.toggle('auto', autoSh); $('d-sh').classList.toggle('disabled', autoSh);
-  $('v-iso').textContent = S.iso; $('v-iso').classList.toggle('auto', S.isoAuto); $('d-iso').classList.toggle('disabled', S.isoAuto);
+  $('v-ap').textContent = 'f/' + S.N; $('v-ap').classList.toggle('auto', autoAp);
+  $('v-sh').textContent = fmtShutter(S.t); $('v-sh').classList.toggle('auto', autoSh);
+  $('v-iso').textContent = S.iso; $('v-iso').classList.toggle('auto', S.isoAuto);
   $('isoauto').classList.toggle('on', S.isoAuto);
-  $('v-comp').textContent = (S.comp > 0 ? '+' : S.comp < 0 ? '−' : '±') + Math.abs(S.comp).toFixed(1); $('d-comp').classList.toggle('disabled', S.mode === 'M');
+  $('v-comp').textContent = (S.comp > 0 ? '+' : S.comp < 0 ? '−' : '±') + Math.abs(S.comp).toFixed(1);
   $('afmf').textContent = S.af ? 'AF' : 'MF'; $('afmf').classList.toggle('on', !S.af);
-  const fd = S.focus > 500 ? '∞' : S.focus >= 10 ? S.focus.toFixed(0) + ' m' : S.focus.toFixed(2) + ' m';
-  $('v-focus').textContent = fd;
-  $('mfr').style.display = S.af ? 'none' : '';
-  $('mfr').value = Math.round(distToSlider(S.mfDist) * 1000);
+  $('v-focus').textContent = fmtDist(S.focus);
   $('tripod').textContent = S.tripod ? 'Tripod' : 'Handheld'; $('tripod').classList.toggle('on', S.tripod);
   $('metering').value = S.metering; $('wb').value = S.wb; $('style').value = String(S.style);
   $('dist').textContent = Math.hypot(S.x, S.z).toFixed(1) + ' m';
   $('mapzoom').textContent = S.mapZoom === 'near' ? 'Zoom out' : 'Zoom in';
+  $('bGhost').classList.toggle('on', S.ghost);
+  applyVfClasses();
+  wheels.forEach(w => w.update());
   drawMap(); drawOSD();
 }
-function distToSlider(d) { const a = Math.log(0.25), b = Math.log(200); return d >= 200 ? 1 : (Math.log(Math.max(0.25, d)) - a) / (b - a); }
-function sliderToDist(v) { if (v >= 0.999) return 1e4; const a = Math.log(0.25), b = Math.log(200); return Math.exp(a + v * (b - a)); }
 
 function dofRange() {
   const f = S.f, N = S.N, c = SENSOR.coc, D = S.focus * 1000;
@@ -199,7 +210,10 @@ function drawOSD() {
   $('osd').innerHTML = `<b>${S.mode}</b><span class="${shBlink}">${fmtShutter(S.t)}</span><span class="${apBlink}">f/${S.N}</span><span>ISO ${S.iso}</span>
     <span class="meter">${ticks}</span><span>${off > 0.05 ? '+' : off < -0.05 ? '−' : ''}${Math.abs(off).toFixed(1)} EV</span>${shake}<span class="sp"></span>
     <span>${S.f}mm</span><span>DOF ${dofRange()}</span><span>${bgBlurText()}</span>`;
-  $('osdtop').innerHTML = S.review ? 'REVIEW — click or change any setting to go back to live view' : (S.af ? (S.afPoint ? 'AF · point' : 'AF · eye') : 'MF · focus peaking') + (S.focusTooClose ? ' · <span style="color:#ff6b5b">too close to focus</span>' : '');
+  const shot = curShot();
+  $('osdtop').innerHTML = S.review && shot
+    ? `REVIEW · ${curTarget() ? 'drag across to compare with the target · ' : ''}click or change a setting to go back<div class="exif">${shot.exif}</div>`
+    : (S.af ? (S.afPoint ? 'AF · point' : 'AF · eye') : 'MF · focus peaking (red = in focus)') + (S.focusTooClose ? ' · <span style="color:#ff6b5b">too close to focus</span>' : '');
 }
 
 // ---------------- map ----------------
@@ -266,23 +280,25 @@ map.addEventListener('pointerup', () => { mapDrag = false; });
 const vf = $('vf');
 let vdrag = null;
 vf.addEventListener('pointerdown', e => {
-  if (e.target.closest('#tgtinset')) return;
-  vdrag = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, moved: false }; vf.setPointerCapture(e.pointerId);
+  vdrag = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, moved: false, review: S.review }; vf.setPointerCapture(e.pointerId);
 });
 vf.addEventListener('pointermove', e => {
   if (!vdrag) return; const r = vf.getBoundingClientRect();
   const dx = e.clientX - vdrag.x, dy = e.clientY - vdrag.y; if (Math.abs(dx) + Math.abs(dy) > 4) vdrag.moved = true;
   if (!vdrag.moved) return;
+  if (vdrag.review) { // review: dragging moves the shot | target split
+    if (curTarget()) { cmpSplit = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); drawReview(); }
+    return;
+  }
   const hfov = 2 * Math.atan(SENSOR.w / 2 / S.f) * 180 / Math.PI, vfov = 2 * Math.atan(SENSOR.h / 2 / S.f) * 180 / Math.PI;
   S.yaw = Math.max(-35, Math.min(35, vdrag.yaw + dx / r.width * hfov));
   S.pitch = Math.max(-25, Math.min(35, vdrag.pitch + dy / r.height * vfov));
-  if (S.review) S.review = false;
   markGeom(); drawMap(); drawOSD();
 });
 vf.addEventListener('pointerup', e => {
-  if (!vdrag) return; const moved = vdrag.moved; vdrag = null;
+  if (!vdrag) return; const { moved, review } = vdrag; vdrag = null;
   if (moved) return;
-  if (S.review) { S.review = false; vf.classList.remove('reviewing'); drawOSD(); return; }
+  if (review) { S.review = false; drawOSD(); applyVfClasses(); return; }
   if (!S.af) return;
   const r = vf.getBoundingClientRect(); const nx = (e.clientX - r.left) / r.width * 2 - 1, ny = -((e.clientY - r.top) / r.height * 2 - 1);
   const sp = spec(); eng.baseCamera(sp, eng.preview.w, eng.preview.h);
@@ -295,17 +311,75 @@ vf.addEventListener('pointerup', e => {
 });
 vf.addEventListener('wheel', e => { e.preventDefault(); const fl = focalList(); if (fl.length < 2) return; S.f = step(fl, S.f, e.deltaY > 0 ? -1 : 1); S.review = false; markGeom(); syncUI(); }, { passive: false });
 
-// ---------------- dials ----------------
-function bindDial(id, fn) { $(id).querySelectorAll('.btns button').forEach(b => b.onclick = () => { fn(+b.dataset.d); S.review = false; syncUI(); }); $(id).addEventListener('wheel', e => { e.preventDefault(); if ($(id).classList.contains('disabled')) return; fn(e.deltaY < 0 ? 1 : -1); S.review = false; syncUI(); }, { passive: false }); }
-bindDial('d-focal', d => { S.f = step(focalList(), S.f, d); markGeom(); });
-bindDial('d-ap', d => { const L = LENSES[S.lens]; S.N = step(APERTURES.filter(a => a >= L.nmin - 1e-6), S.N, d); markGeom(); });
-bindDial('d-sh', d => { S.t = step(SHUTTERS, S.t, d); solveExposure(); });
-bindDial('d-iso', d => { S.iso = step(ISOS, S.iso, d); solveExposure(); });
-bindDial('d-comp', d => { S.comp = step(COMPS, S.comp, d); solveExposure(); });
+// ---------------- command wheels (the camera's 波轮) ----------------
+// Each dial is a scale that scrolls under a fixed centre mark: mouse wheel / trackpad over the dial,
+// drag it sideways, click a value, or focus it and use the arrow keys. Full stops get labels,
+// third stops get ticks.
+const wheels = [];
+function makeWheel(dialId, o) {
+  const dial = $(dialId), el = dial.querySelector('.wheel');
+  const strip = document.createElement('div'); strip.className = 'strip'; el.appendChild(strip);
+  const cell = o.cell || 15; let key = '', list = [];
+  const off = () => dial.classList.contains('disabled');
+  const cur = () => idxOf(list, o.get());
+  const w = {
+    update() {
+      list = o.list(); const k = list.join('|');
+      if (k !== key) { // rebuild the scale (e.g. a lens change alters the aperture / focal range)
+        key = k;
+        strip.innerHTML = list.map((v, i) => { const mj = o.major ? o.major(v, i) : true;
+          return `<span class="c${mj ? ' mj' : ''}" style="left:${i * cell}px;width:${cell}px"><i></i>${mj ? `<b>${o.label(v)}</b>` : ''}</span>`; }).join('');
+        strip.classList.add('nodelay'); requestAnimationFrame(() => strip.classList.remove('nodelay'));
+      }
+      const i = cur();
+      strip.style.transform = `translateX(${el.clientWidth / 2 - (i + 0.5) * cell}px)`;
+      strip.querySelector('.cur')?.classList.remove('cur'); strip.children[i]?.classList.add('cur');
+      dial.classList.toggle('disabled', !!(o.disabled && o.disabled()));
+    },
+  };
+  const go = i => {
+    if (off()) return; const v = list[Math.min(list.length - 1, Math.max(0, i))];
+    if (v === o.get()) return; o.set(v); S.review = false; syncUI();
+  };
+  let acc = 0;
+  dial.addEventListener('wheel', e => {
+    e.preventDefault();
+    const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? -e.deltaY : e.deltaX; // scroll up / right = +1 click
+    if (e.deltaMode === 1 || Math.abs(d) >= 50) { go(cur() + Math.sign(d)); return; } // mouse wheel notch
+    acc += d; if (Math.abs(acc) >= 30) { go(cur() + Math.sign(acc)); acc = 0; }       // trackpad
+  }, { passive: false });
+  let drag = null;
+  el.addEventListener('pointerdown', e => { if (off()) return; drag = { x: e.clientX, i: cur(), moved: false }; el.setPointerCapture(e.pointerId); strip.classList.add('nodelay'); });
+  el.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 3) drag.moved = true; if (drag.moved) go(drag.i - Math.round(dx / cell)); });
+  el.addEventListener('pointerup', e => {
+    if (!drag) return; strip.classList.remove('nodelay');
+    if (!drag.moved) { const r = el.getBoundingClientRect(); go(cur() + Math.round((e.clientX - r.left - r.width / 2) / cell)); } // click a value
+    drag = null;
+  });
+  el.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); go(cur() + d); } });
+  wheels.push(w); return w;
+}
+const near = (a, b) => Math.abs(Math.log(a / b)) < 0.01;
+const FULL_N = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
+const FULL_T = [30, 15, 8, 4, 2, 1, 1 / 2, 1 / 4, 1 / 8, 1 / 15, 1 / 30, 1 / 60, 1 / 125, 1 / 250, 1 / 500, 1 / 1000, 1 / 2000, 1 / 4000, 1 / 8000];
+const isAutoAp = () => S.mode === 'S' || S.mode === 'P', isAutoSh = () => S.mode === 'A' || S.mode === 'P';
+makeWheel('d-mode', { list: () => ['P', 'A', 'S', 'M'], get: () => S.mode, label: v => v, cell: 22,
+  set: m => { S.mode = m; if (m === 'M') S.comp = 0; solveExposure(); markGeom(); } });
+makeWheel('d-focal', { list: focalList, get: () => S.f, label: v => v, cell: 30, disabled: () => focalList().length < 2,
+  set: v => { S.f = v; markGeom(); } });
+makeWheel('d-ap', { list: () => APERTURES.filter(a => a >= LENSES[S.lens].nmin - 1e-6), get: () => S.N, label: v => v,
+  major: (v, i) => i === 0 || FULL_N.some(n => near(n, v)), disabled: isAutoAp, set: v => { S.N = v; markGeom(); } });
+makeWheel('d-sh', { list: () => SHUTTERS, get: () => S.t, label: fmtShutter, major: v => FULL_T.some(t => near(t, v)),
+  disabled: isAutoSh, set: v => { S.t = v; solveExposure(); } });
+makeWheel('d-iso', { list: () => ISOS, get: () => S.iso, label: v => v, major: v => Number.isInteger(Math.log2(v / 100)),
+  disabled: () => S.isoAuto, set: v => { S.iso = v; solveExposure(); } });
+makeWheel('d-comp', { list: () => COMPS, get: () => S.comp, label: v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v),
+  major: v => Math.abs(v - Math.round(v)) < 1e-6, disabled: () => S.mode === 'M', set: v => { S.comp = v; solveExposure(); } });
+makeWheel('d-focus', { list: () => FOCUS_STEPS, get: () => (S.af ? S.focus : S.mfDist), label: v => FOCUS_MAJ.get(v), cell: 7,
+  major: v => FOCUS_MAJ.has(v), disabled: () => S.af, set: v => { S.mfDist = v; markGeom(); } });
+
 $('isoauto').onclick = () => { S.isoAuto = !S.isoAuto; S.review = false; solveExposure(); syncUI(); };
 $('afmf').onclick = () => { S.af = !S.af; if (!S.af) S.mfDist = S.focus; S.review = false; markGeom(); syncUI(); };
-$('mfr').oninput = e => { S.mfDist = sliderToDist(+e.target.value / 1000); S.review = false; markGeom(); syncUI(); };
-document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { S.mode = b.dataset.m; S.comp = S.mode === 'M' ? 0 : S.comp; solveExposure(); S.review = false; markGeom(); syncUI(); });
 $('tripod').onclick = () => { S.tripod = !S.tripod; S.review = false; solveExposure(); syncUI(); };
 $('metering').onchange = e => { S.metering = e.target.value; S.review = false; markGeom(); syncUI(); };
 $('wb').onchange = e => { S.wb = e.target.value; S.review = false; syncUI(); };
@@ -315,42 +389,57 @@ $('recenter').onclick = () => { S.yaw = 0; S.pitch = 0; S.review = false; markGe
 $('bHint').onclick = () => showHelp('hint'); $('bReveal').onclick = () => showHelp('reveal'); $('bAlts').onclick = () => showHelp('alts');
 $('bApply').onclick = () => { if (S.card.target) applySetup(S.card.target); };
 $('shoot').onclick = () => shoot();
-$('tgtinset').onclick = () => $('cmp').scrollIntoView({ behavior: 'smooth', block: 'center' });
+const toggleGhost = () => { if (!S.card.target) return; S.ghost = !S.ghost; syncUI(); };
+$('bGhost').onclick = toggleGhost;
+$('bCompare').onclick = () => enterReview();
+// hold the target image to see it full size in the viewfinder
+const timg = $('timg');
+timg.addEventListener('pointerdown', e => { if (!curTarget()) return; S.peek = true; applyVfClasses(); timg.setPointerCapture(e.pointerId); });
+for (const ev of ['pointerup', 'pointercancel']) timg.addEventListener(ev, () => { S.peek = false; applyVfClasses(); });
 window.addEventListener('keydown', e => {
-  // the MF range slider keeps focus after a drag; don't let it swallow WASD / Space
-  if (e.target.tagName === 'SELECT' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase(); const st = e.shiftKey ? 2 : (S.mapZoom === 'near' ? 0.25 : 1);
   if (k === ' ') { e.preventDefault(); shoot(); return; }
+  if (k === 'g') { toggleGhost(); return; }
   const mv = { w: [0, -st], s: [0, st], a: [-st, 0], d: [st, 0] }[k];
   if (mv) { S.x += mv[0]; S.z += mv[1]; clampPos(); S.review = false; markGeom(); syncUI(); }
 });
 for (const c of CARDS) { const o = document.createElement('option'); o.value = c.id; o.textContent = `${c.zh} · ${c.title}`; $('cardsel').appendChild(o); }
 $('cardsel').onchange = e => loadCard(CARDS.find(c => c.id === e.target.value));
 
-// compare slider
-const cmp = $('cmp'); let cdrag = false, cmpSplit = 0.5;
-const cmpSet = e => { const r = cmp.getBoundingClientRect(); cmpSplit = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); drawCompare(); };
-cmp.addEventListener('pointerdown', e => { cdrag = true; cmp.setPointerCapture(e.pointerId); cmpSet(e); });
-cmp.addEventListener('pointermove', e => { if (cdrag) cmpSet(e); });
-cmp.addEventListener('pointerup', () => cdrag = false);
-function drawCompare() {
-  const cv = $('cmpCanvas'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
-  g.fillStyle = '#0b0b0b'; g.fillRect(0, 0, W, H);
-  const T = targets[S.card.id];
-  const shot = lastShot && lastShot.card === S.card.id ? lastShot.canvas : null;
-  const split = !S.card.target ? 1 : !shot ? 0 : cmpSplit;
-  if (T) g.drawImage(T, 0, 0, W, H);
-  if (shot && split > 0) { g.save(); g.beginPath(); g.rect(0, 0, W * split, H); g.clip(); g.drawImage(shot, 0, 0, W, H); g.restore(); }
-  $('cmpLine').style.display = (S.card.target && shot) ? '' : 'none';
-  $('cmpLine').style.left = (split * 100) + '%';
-  $('cmpEmpty').style.display = shot ? 'none' : (T ? 'none' : '');
-  $('cmpEmpty').textContent = S.card.target ? 'Rendering target…' : 'Take a shot to see it here';
-  $('exif').innerHTML = shot ? lastShot.exif : (T ? 'Showing the target. Take a shot, then drag across to compare.' : '');
-}
+// ---------------- target, ghost overlay, review / compare ----------------
+// The comparison happens in the viewfinder itself: after a shot, review shows your shot | target
+// with a draggable split. Ghost overlays the target on the live view to match framing.
+let cmpSplit = 0.5;
+function curTarget() { return targets[S.card.id] || null; }
+function curShot() { return lastShot && lastShot.card === S.card.id ? lastShot : null; }
 function drawTargetThumb() {
-  const g = $('tgtthumb').getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 300, 200);
-  const T = targets[S.card.id];
-  if (T) g.drawImage(T, 0, 0, 300, 200); else if (S.card.target) { g.fillStyle = '#888'; g.font = '16px sans-serif'; g.textAlign = 'center'; g.fillText('rendering target…', 150, 105); }
+  const cv = $('tgtthumb'), g = cv.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, cv.width, cv.height);
+  const T = curTarget();
+  if (T) g.drawImage(T, 0, 0, cv.width, cv.height);
+  else if (S.card.target) { g.fillStyle = '#888'; g.font = '22px sans-serif'; g.textAlign = 'center'; g.fillText('rendering target…', cv.width / 2, cv.height / 2); }
+  const gh = $('ghost').getContext('2d'); gh.clearRect(0, 0, 900, 600); if (T) gh.drawImage(T, 0, 0, 900, 600);
+  $('bCompare').disabled = !(T && curShot());
+}
+function drawReview() {
+  const shot = curShot(); if (!shot) return;
+  const rv = $('review'), T = curTarget();
+  if (rv.width !== shot.canvas.width) { rv.width = shot.canvas.width; rv.height = shot.canvas.height; }
+  const g = rv.getContext('2d'); g.drawImage(shot.canvas, 0, 0);
+  if (T) {
+    const x = rv.width * cmpSplit;
+    g.save(); g.beginPath(); g.rect(x, 0, rv.width - x, rv.height); g.clip(); g.drawImage(T, 0, 0, rv.width, rv.height); g.restore();
+    $('cmpLine').style.left = (cmpSplit * 100) + '%';
+  }
+}
+function enterReview() { if (!curShot()) return; S.review = true; drawReview(); drawOSD(); applyVfClasses(); }
+// viewfinder modes as CSS classes; applied on every state change and every frame
+function applyVfClasses() {
+  const v = $('vf'), hasT = !!curTarget();
+  v.classList.toggle('reviewing', S.review);
+  v.classList.toggle('comparing', S.review && hasT);
+  v.classList.toggle('ghost', S.ghost && hasT);
+  v.classList.toggle('peek', S.peek && hasT);
 }
 
 // ---------------- render loop ----------------
@@ -359,7 +448,7 @@ let perFrame = 2, prevMax = 64;
 function frame() {
   requestAnimationFrame(frame);
   if (S.shooting || !eng.preview) return;
-  const vfEl = $('vf'); vfEl.classList.toggle('reviewing', S.review);
+  applyVfClasses();
   if (S.review) return;
   const set = eng.preview;
   if (geomDirty) {
@@ -410,10 +499,10 @@ async function shoot() {
   const t0 = performance.now();
   const c = await eng.shoot(sp, dev, W, H, n, (p) => { $('prog').style.width = (p * 100) + '%'; banner.textContent = `Developing… ${Math.round(p * 100)}%`; }, Math.max(2, perFrame));
   $('prog').style.width = '0'; banner.style.display = 'none';
-  const rv = $('review'); rv.width = W; rv.height = H; rv.getContext('2d').drawImage(c, 0, 0);
   lastShot = { card: cardId, canvas: c, exif: `${exif0} · ${n} samples, ${((performance.now() - t0) / 1000).toFixed(1)} s` };
   S.shooting = false; $('shoot').disabled = false;
-  S.review = true; vf.classList.add('reviewing'); drawCompare(); drawOSD();
+  if (S.card.id === cardId) { cmpSplit = 0.5; enterReview(); }
+  drawTargetThumb(); // enables Compare
   markGeom();
 }
 
@@ -451,7 +540,7 @@ async function boot() {
   window.appReady = true;
   for (const c of CARDS) if (c.target) {
     targets[c.id] = await renderTarget(c);
-    if (S.card === c) { drawTargetThumb(); drawCompare(); }
+    if (S.card === c) drawTargetThumb();
   }
   window.targetsReady = true;
 }
