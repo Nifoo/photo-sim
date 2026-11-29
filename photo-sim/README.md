@@ -16,7 +16,7 @@ While editing, prefer `python tools/serve.py 8000` from the repo root: it sends 
 ## Files
 
 - `index.html`: layout and styles
-- `app.js`: UI, cards, exposure modes (P/A/S/M, auto ISO, exposure compensation), AF/MF, map, compare view, render loop
+- `app.js`: UI, cards, command wheels, exposure modes (P/A/S/M, auto ISO, exposure compensation), AF/MF, map, ghost / in-viewfinder compare, render loop
 - `engine.js`: the camera engine
   - scene: real HDR sky and sun light, park, tower, trees, string lights
   - thin-lens accumulation: each sample jitters the camera across the aperture disk with an off-axis projection that keeps the focus plane fixed, plus shutter-time shake and sub-pixel jitter
@@ -27,9 +27,10 @@ While editing, prefer `python tools/serve.py 8000` from the repo root: it sends 
 - `three.module.js`, `jsm/`: three.js r170 and the glTF loader
 - `assets/`
   - `sky_rgb.png` + `sky_exp.png`: "Spruit Sunrise" HDRI (Poly Haven, CC0), stored losslessly as RGBE across two PNGs. The artifact host doesn't serve `.hdr` files.
-  - `michelle.js`: Mixamo "Michelle" (from the three.js examples) as a self-contained glTF string in a JS module. The artifact host doesn't serve `.glb` files or large `.json` fetches.
-  - `grass.jpg`: three.js examples texture
-  - `source/`: the original `.hdr` and `.glb`. Locally you can load these directly with RGBELoader / GLTFLoader.
+  - `source/mango.vrm`: the character, made in VRoid Studio from its built-in presets (project file: `model1.vroid` at the repo root). Loaded directly with GLTFLoader; see `SUBJECTS` in `engine.js` for scale, pose and eye-AF settings.
+  - `grass.jpg`: three.js examples texture (origin undocumented; replace with a CC0 Poly Haven texture)
+  - `source/spruit_sunrise_1k.hdr`: the original sky. Locally it can be loaded directly with RGBELoader.
+  - The claude.ai artifact host doesn't serve `.hdr`, `.glb`/`.vrm` or large `.json` fetches. To publish there, ship models as a glTF JSON string in a JS module (`SUBJECTS.*.module`) and skies as RGBE PNGs.
 
 ## Calibration
 

@@ -65,7 +65,7 @@ Test headlessly with Playwright + Chrome (`--use-angle=swiftshader`) and screens
 
 ## Known issues in the POC
 
-- The character (Mixamo "Michelle") is stylized and cartoonish. It's the weakest part for realism.
+- The character ("mango", VRoid Studio built-in presets, `photo-sim/assets/source/mango.vrm`) is anime-style, with toon materials converted to lit PBR at load. Still the weakest part for realism. (The earlier Mixamo "Michelle" was removed from the repo and its history so the repo can be public.)
 - The sky is a 1k HDRI: fine at wide angles, blurry at 200mm. Its photographed horizon trees show as pale, misty shapes behind the 3D tree line at long focal lengths.
 - Trees, tower and props are procedural and look game-like up close. The tower looks a bit washed out by haze.
 - The string-light bokeh discs clip to white, which is realistic but could be warmer.

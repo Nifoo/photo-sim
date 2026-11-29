@@ -29,8 +29,8 @@ export const nearest = (arr, v, log = true) => {
 //   eye:    eye-AF point = head bone + [up, forward] metres (default [0.06, 0])
 //   pose:   world-space bone rotations [boneName, axis, degrees] applied after loading (e.g. lower
 //           a T-pose's arms); axis is 'x' | 'y' | 'z' in the figure's frame (she faces +z)
+// Animated glTF example: { module: './assets/x.js', height: 1.68, clip: 'Idle', poseT: 2.0, center: false }
 const SUBJECTS = {
-  michelle: { module: './assets/michelle.js', height: 1.68, clip: 'SambaDance', poseT: 17.47, rotY: 0, center: false },
   // VRoid export (VRM 1.0 faces +z; a VRM 0.x file is turned around automatically)
   mango: {
     url: 'assets/source/mango.vrm', height: null, rotY: 0, center: true, eye: [0.06, 0.08],
