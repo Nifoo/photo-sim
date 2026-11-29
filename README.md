@@ -2,13 +2,13 @@
 
 A browser camera simulator. Stand in a small 3D park, choose where to stand, which lens and focal length, and set aperture, shutter, ISO and focus like on a real camera. Press the shutter and the photo "develops" with physically based depth of field, exposure, sensor noise and camera shake. Then compare it with the target photo of the practice card.
 
-The point is cause and effect: why 光圈 / 快门 / 感光度, distance and focal length change the picture.
+The point is cause and effect: why aperture, shutter speed, ISO, distance and focal length change the picture.
 
-![Photo Sim: the 背景虚化 (blur the background) practice card](docs/screenshot.png)
+![Photo Sim: the "Blur the background" practice card](docs/screenshot.png)
 
 ## What's in it
 
-- **Practice cards** with a target photo and layered help (hint → reveal setup + why → other ways). Built so far: 背景虚化 *blur the background*, 长焦压缩 *compress the background*, and free mode.
+- **Practice cards** with a target photo and layered help (hint → reveal setup + why → other ways). Built so far: *Blur the background*, *Compress the background*, and free mode.
 - **Camera-style controls:** P/A/S/M mode dial, Auto ISO, exposure compensation, AF (eye / tap) and MF with focus peaking, matrix and spot metering, white balance, picture styles. Every setting is a scrolling command wheel.
 - **A lens bag** of five generic lenses (16–35 f/4 to 70–200 f/2.8), each limited to its real widest aperture and closest focus.
 - **Physics, not filters:** thin-lens accumulation for depth of field and bokeh, exposure from f-number / shutter / ISO, shot and read noise, handheld shake over the shutter time.

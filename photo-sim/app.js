@@ -29,7 +29,7 @@ const CARDS = [
     alts: ['50mm f/1.8 from ~3 m: a bit less blur and more background in the frame.', 'Kit lens at 70mm f/4 from ~2.5 m: noticeable blur even without a fast lens.', 'Stop down to f/8 on the 85mm and compare: same framing, background suddenly sharp.'],
   },
   {
-    id: 'free', title: 'Free mode', zh: '自由模式', goal: 'Every lens, every setting. No target — just explore.',
+    id: 'free', title: 'Free mode', zh: '', goal: 'Every lens, every setting. No target — just explore.',
     lenses: ['z1635', 'z2470', 'p50', 'p85', 'z70200'],
     start: { lens: 'z2470', f: 35, x: 0, z: 6, mode: 'A', N: 5.6, iso: 100, isoAuto: false },
   },
@@ -332,7 +332,7 @@ vf.addEventListener('pointerup', e => {
 });
 vf.addEventListener('wheel', e => { e.preventDefault(); const fl = focalList(); if (fl.length < 2) return; S.f = step(fl, S.f, e.deltaY > 0 ? -1 : 1); S.review = false; markGeom(); syncUI(); }, { passive: false });
 
-// ---------------- command wheels (the camera's 波轮) ----------------
+// ---------------- command wheels (the camera's command dials) ----------------
 // Each dial is a scale that scrolls under a fixed centre mark: mouse wheel / trackpad over the dial,
 // drag it sideways, click a value, or focus it and use the arrow keys. Full stops get labels,
 // third stops get ticks.
@@ -425,7 +425,8 @@ window.addEventListener('keydown', e => {
   const mv = { w: [0, -st], s: [0, st], a: [-st, 0], d: [st, 0] }[k];
   if (mv) { S.x += mv[0]; S.z += mv[1]; clampPos(); S.review = false; markGeom(); syncUI(); }
 });
-for (const c of CARDS) { const o = document.createElement('option'); o.value = c.id; o.textContent = `${c.zh} · ${c.title}`; $('cardsel').appendChild(o); }
+// English UI; the Chinese photography term (zh) is only a small gloss next to the card title
+for (const c of CARDS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.title; $('cardsel').appendChild(o); }
 $('cardsel').onchange = e => loadCard(CARDS.find(c => c.id === e.target.value));
 
 // ---------------- target, ghost overlay, review / compare ----------------

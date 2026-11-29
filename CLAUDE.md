@@ -21,7 +21,7 @@ The owner is a software engineer building this as a side product. The current co
 - **Layout (revised 2026-11-29):** viewfinder is the main element, with a camera-style display (mode, exposure, meter, DOF range, background blur) at the bottom. Under it, the camera body: a mode dial (P/A/S/M) + command wheels (focal, aperture, shutter, ISO + Auto, exposure comp, focus AF/MF) + shutter button, and an Fn row (support, metering, WB, style). Side panel, same height as the left column: a large target card with the help (Hint / Reveal + why / Other ways / Apply setup), the top-down map with the field-of-view wedge, the lens bag. The card list lives in a dropdown so the main screen stays clean.
 - **Controls feel like a camera:** every setting is a scrolling scale (波轮) — mouse wheel, drag, click a value, or arrow keys; full stops labelled, thirds as ticks. No +/− buttons.
 - **Target and compare happen in the viewfinder:** hold the target image to see it full size, Ghost (G) overlays it on the live view to match framing, and after a shot review shows shot | target with a draggable split. No separate compare panel.
-- **Language:** UI in English; card names also carry the Chinese term (e.g. 长焦压缩).
+- **Language (revised 2026-11-29):** UI and docs are fully English. Chinese appears only as a small, muted gloss after a photography term (a card's technique, e.g. "Compress the background 长焦压缩", or a mode in a tooltip, e.g. "Spot (点测光)"), never mixed into sentences, never first, and not on non-terms like "Free mode". The README has no Chinese.
 - **Possible later:** an RPG layer (earn money, buy lenses) and a "guess the settings" quick-quiz mode. Not in scope now.
 
 ## Physics model (keep it correct; this is the product)

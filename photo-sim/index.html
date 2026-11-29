@@ -18,6 +18,7 @@ select{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid v
 .top .title{flex:1;min-width:0}
 .top .title b{font-size:15px;font-weight:600}
 .top .title .goal{color:var(--mut)}
+.gloss{color:var(--dim);font-size:12px;margin-left:4px} /* Chinese term after an English name */
 .main{display:grid;grid-template-columns:minmax(0,1fr) var(--side);gap:10px}
 .left{display:flex;flex-direction:column;gap:10px;min-width:0}
 
@@ -132,7 +133,7 @@ kbd{font:11px ui-monospace,monospace;background:#2a2a2a;border:1px solid #444;bo
 <div class="app">
   <div class="top">
     <select id="cardsel" title="Practice card"></select>
-    <div class="title"><b id="ctitle"></b> <span id="czh" style="color:var(--acc)"></span><div class="goal" id="cgoal"></div></div>
+    <div class="title"><b id="ctitle"></b> <span id="czh" class="gloss" title="Chinese term"></span><div class="goal" id="cgoal"></div></div>
   </div>
 
   <div class="main">
