@@ -101,8 +101,19 @@ select{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid v
 .hintbox .box{background:var(--panel2);border-radius:6px;padding:8px;margin-top:6px}
 .hintbox .box b{color:var(--acc)}
 .freeinfo{color:var(--mut);padding:4px 0}
-.lensbag{display:flex;flex-wrap:wrap;gap:6px}
-.lensbag button{font-size:12px}
+.lensbag{display:flex;flex-wrap:wrap;gap:5px;align-items:stretch}
+.lensbag button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;padding:5px 6px 4px;min-width:58px;font-size:10.5px;line-height:1.2}
+.lensbag svg{display:block}
+/* segmented toggle (support) */
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden;vertical-align:middle}
+.seg button{border:0;border-radius:0;padding:1px 8px;font-size:11px;line-height:20px;display:inline-flex;align-items:center;gap:4px;background:var(--panel2)}
+.seg button + button{border-left:1px solid var(--line2)}
+.seg button.on{background:#3a2f17;color:var(--acc)}
+.seg svg{width:15px;height:15px;display:block}
+/* spot-metering circle: the area the meter reads (radius 5% of frame height) */
+.spot{position:absolute;left:50%;top:50%;width:6.667%;height:10%;border:2px solid rgba(255,255,255,.9);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;display:none;box-shadow:0 0 0 1px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.45)}
+.vfwrap.spotm .spot{display:block}
+.vfwrap.reviewing .spot{display:none}
 #map{width:100%;border-radius:6px;display:block;cursor:crosshair;background:#2f3b22}
 .row{display:flex;align-items:center;gap:8px;margin:4px 0}
 .row label{color:var(--mut)}
@@ -132,6 +143,7 @@ kbd{font:11px ui-monospace,monospace;background:#2a2a2a;border:1px solid #444;bo
         <canvas id="review"></canvas>
         <div class="cmpline" id="cmpLine"></div>
         <span class="vtag l">Your shot</span><span class="vtag r">Target</span>
+        <div class="spot" id="spot"></div>
         <div class="afbox" id="afbox"></div>
         <div class="osdtop" id="osdtop"></div>
         <div class="banner" id="banner"></div>
@@ -151,8 +163,11 @@ kbd{font:11px ui-monospace,monospace;background:#2a2a2a;border:1px solid #444;bo
           <div class="shutterbtn"><button id="shoot" title="Take the photo (Space)">SHOOT</button></div>
         </div>
         <div class="fnrow">
-          <span><label>Support</label><button class="mini" id="tripod">Handheld</button></span>
-          <span><label>Metering</label><select id="metering"><option value="matrix">Matrix</option><option value="spot">Spot</option></select></span>
+          <span><label>Support</label><span class="seg" id="support">
+            <button data-v="hand" title="Handheld: slow shutter speeds blur from camera shake (rule of thumb: faster than 1/focal length)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5"/><path d="M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M17 11.5V9a1.5 1.5 0 0 1 3 0v5.5c0 4.1-3 7.5-7.2 7.5h-.8c-2.6 0-4.1-1-5.6-3.1L3.6 15a1.6 1.6 0 0 1 2.5-2l1.9 2"/></svg>Handheld</button>
+            <button data-v="tripod" title="Tripod: no camera shake, so any shutter speed stays sharp (moving subjects still blur)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="6.5" rx="1.2"/><circle cx="12" cy="5.75" r="1.7"/><path d="M12 9v3.5M12 12.5 5 21.5M12 12.5l7 9M12 12.5v9"/></svg>Tripod</button>
+          </span></span>
+          <span title="Metering mode (测光方式): which part of the frame the camera reads to judge brightness. Matrix (评价测光) weighs the whole frame, with extra weight in the centre. Spot (点测光) reads only the small circle in the middle — use it when the subject is much brighter or darker than the background."><label>Metering</label><select id="metering"><option value="matrix">Matrix (whole frame)</option><option value="spot">Spot (centre circle)</option></select></span>
           <span><label>WB</label><select id="wb"><option value="auto">Auto</option><option value="5500">Daylight 5500K</option><option value="6500">Cloudy 6500K</option><option value="7500">Shade 7500K</option><option value="4000">Fluorescent 4000K</option><option value="3200">Tungsten 3200K</option></select></span>
           <span><label>Style</label><select id="style"><option value="0">Standard</option><option value="1">Vivid</option><option value="2">Neutral</option><option value="3">Monochrome</option></select></span>
           <span class="sp"></span>

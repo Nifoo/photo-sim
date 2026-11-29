@@ -131,15 +131,35 @@ function showHelp(kind) {
 }
 
 // ---------------- UI ----------------
+// Side view of a lens, all drawn at the same mm scale so sizes compare honestly (mount on the left).
+const LENS_PX_PER_MM = 0.3, LENS_BOX_H = 92; // tallest lens is ~89 mm across
+function lensSVG(L) {
+  const { len, dia } = L, y0 = (LENS_BOX_H - dia) / 2, zoom = L.fmin !== L.fmax, fast = L.nmin <= 2.8;
+  const body = L.white ? '#d8d4ca' : '#26282a', ring = L.white ? '#2b2b2b' : '#151617', edge = L.white ? '#9b978e' : '#4a4d50';
+  const rib = (x0, w) => { let s = ''; for (let x = x0 + 1.5; x < x0 + w - 1; x += 3) s += `<line x1="${x}" y1="${y0 + 1}" x2="${x}" y2="${y0 + dia - 1}" stroke="#000" stroke-opacity=".35" stroke-width="1"/>`; return s; };
+  const zr = zoom ? [len * 0.36, len * 0.24] : null, fr = [len * (zoom ? 0.68 : 0.5), len * (zoom ? 0.14 : 0.26)];
+  return `<svg width="${Math.round(len * LENS_PX_PER_MM)}" height="${Math.round(LENS_BOX_H * LENS_PX_PER_MM)}" viewBox="0 0 ${len} ${LENS_BOX_H}" aria-hidden="true">
+    <rect x="0" y="${y0 + dia * 0.14}" width="5" height="${dia * 0.72}" fill="#8a8d90"/>
+    <rect x="4" y="${y0}" width="${len - 4}" height="${dia}" rx="3" fill="${body}" stroke="${edge}" stroke-width="1"/>
+    ${zr ? `<rect x="${zr[0]}" y="${y0}" width="${zr[1]}" height="${dia}" fill="${ring}"/>${rib(zr[0], zr[1])}` : ''}
+    <rect x="${fr[0]}" y="${y0}" width="${fr[1]}" height="${dia}" fill="${ring}"/>${rib(fr[0], fr[1])}
+    ${fast ? `<rect x="${len - 9}" y="${y0}" width="2.2" height="${dia}" fill="#c9a24a"/>` : ''}
+    ${L.white ? `<rect x="${len * 0.3}" y="${y0 + dia}" width="${len * 0.12}" height="5" rx="1.5" fill="#3a3a3a"/>` : ''}
+    <rect x="${len - 3}" y="${y0 + 1}" width="3" height="${dia - 2}" rx="1" fill="#3b4b5a"/>
+  </svg>`;
+}
 function buildLensBag() {
   const bag = $('lensbag'); bag.innerHTML = '';
   for (const id of S.card.lenses) {
-    const b = document.createElement('button'); b.textContent = LENSES[id].name; b.className = id === S.lens ? 'on' : '';
+    const L = LENSES[id], b = document.createElement('button'); b.className = id === S.lens ? 'on' : '';
+    const range = L.fmin === L.fmax ? `${L.fmin}mm` : `${L.fmin}–${L.fmax}mm`;
+    b.innerHTML = `${lensSVG(L)}<span>${range}<br>f/${L.nmin}</span>`;
+    b.title = `${L.name} · widest aperture f/${L.nmin} · closest focus ${L.mfd} m · about ${L.len}×${L.dia} mm, ${L.g} g`;
     b.onclick = () => { setLens(id); };
     bag.appendChild(b);
   }
   const L = LENSES[S.lens];
-  $('lensinfo').textContent = `Widest aperture f/${L.nmin} · closest focus ${L.mfd} m`;
+  $('lensinfo').textContent = `${L.name} · closest focus ${L.mfd} m · ~${L.g >= 1000 ? (L.g / 1000).toFixed(2) + ' kg' : L.g + ' g'}`;
 }
 function setLens(id) {
   const L = LENSES[id]; S.lens = id;
@@ -175,7 +195,7 @@ function syncUI() {
   $('v-comp').textContent = (S.comp > 0 ? '+' : S.comp < 0 ? '−' : '±') + Math.abs(S.comp).toFixed(1);
   $('afmf').textContent = S.af ? 'AF' : 'MF'; $('afmf').classList.toggle('on', !S.af);
   $('v-focus').textContent = fmtDist(S.focus);
-  $('tripod').textContent = S.tripod ? 'Tripod' : 'Handheld'; $('tripod').classList.toggle('on', S.tripod);
+  document.querySelectorAll('#support button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'tripod') === S.tripod));
   $('metering').value = S.metering; $('wb').value = S.wb; $('style').value = String(S.style);
   $('dist').textContent = Math.hypot(S.x, S.z).toFixed(1) + ' m';
   $('mapzoom').textContent = S.mapZoom === 'near' ? 'Zoom out' : 'Zoom in';
@@ -380,7 +400,7 @@ makeWheel('d-focus', { list: () => FOCUS_STEPS, get: () => (S.af ? S.focus : S.m
 
 $('isoauto').onclick = () => { S.isoAuto = !S.isoAuto; S.review = false; solveExposure(); syncUI(); };
 $('afmf').onclick = () => { S.af = !S.af; if (!S.af) S.mfDist = S.focus; S.review = false; markGeom(); syncUI(); };
-$('tripod').onclick = () => { S.tripod = !S.tripod; S.review = false; solveExposure(); syncUI(); };
+document.querySelectorAll('#support button').forEach(b => b.onclick = () => { S.tripod = b.dataset.v === 'tripod'; S.review = false; solveExposure(); syncUI(); });
 $('metering').onchange = e => { S.metering = e.target.value; S.review = false; markGeom(); syncUI(); };
 $('wb').onchange = e => { S.wb = e.target.value; S.review = false; syncUI(); };
 $('style').onchange = e => { S.style = +e.target.value; S.review = false; syncUI(); };
@@ -440,6 +460,7 @@ function applyVfClasses() {
   v.classList.toggle('comparing', S.review && hasT);
   v.classList.toggle('ghost', S.ghost && hasT);
   v.classList.toggle('peek', S.peek && hasT);
+  v.classList.toggle('spotm', S.metering === 'spot');
 }
 
 // ---------------- render loop ----------------

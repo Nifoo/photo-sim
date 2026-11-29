@@ -5,12 +5,13 @@ import { GLTFLoader } from './jsm/loaders/GLTFLoader.js';
 export const APERTURES = [1.4,1.6,1.8,2,2.2,2.5,2.8,3.2,3.5,4,4.5,5,5.6,6.3,7.1,8,9,10,11,13,14,16,18,20,22];
 export const SHUTTERS = [30,25,20,15,13,10,8,6,5,4,3.2,2.5,2,1.6,1.3,1,0.8,0.6,0.5,0.4,0.3,1/4,1/5,1/6,1/8,1/10,1/13,1/15,1/20,1/25,1/30,1/40,1/50,1/60,1/80,1/100,1/125,1/160,1/200,1/250,1/320,1/400,1/500,1/640,1/800,1/1000,1/1250,1/1600,1/2000,1/2500,1/3200,1/4000,1/5000,1/6400,1/8000];
 export const ISOS = [100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400,8000,10000,12800,16000,20000,25600];
+// len / dia (mm) and g (grams): typical full-frame lenses of each kind, for the lens-bag pictures
 export const LENSES = {
-  z1635: { name: '16–35mm f/4', fmin: 16, fmax: 35, nmin: 4, mfd: 0.28 },
-  z2470: { name: '24–70mm f/4', fmin: 24, fmax: 70, nmin: 4, mfd: 0.38 },
-  p50: { name: '50mm f/1.8', fmin: 50, fmax: 50, nmin: 1.8, mfd: 0.45 },
-  p85: { name: '85mm f/1.4', fmin: 85, fmax: 85, nmin: 1.4, mfd: 0.85 },
-  z70200: { name: '70–200mm f/2.8', fmin: 70, fmax: 200, nmin: 2.8, mfd: 1.0 },
+  z1635: { name: '16–35mm f/4', fmin: 16, fmax: 35, nmin: 4, mfd: 0.28, len: 100, dia: 80, g: 520 },
+  z2470: { name: '24–70mm f/4', fmin: 24, fmax: 70, nmin: 4, mfd: 0.38, len: 95, dia: 78, g: 500 },
+  p50: { name: '50mm f/1.8', fmin: 50, fmax: 50, nmin: 1.8, mfd: 0.45, len: 50, dia: 70, g: 170 },
+  p85: { name: '85mm f/1.4', fmin: 85, fmax: 85, nmin: 1.4, mfd: 0.85, len: 108, dia: 89, g: 820 },
+  z70200: { name: '70–200mm f/2.8', fmin: 70, fmax: 200, nmin: 2.8, mfd: 1.0, len: 200, dia: 88, g: 1450, white: true },
 };
 export const SENSOR = { w: 36, h: 24, coc: 0.03 };
 export const fmtShutter = t => t >= 0.3 ? (Math.round(t * 10) / 10) + '″' : '1/' + Math.round(1 / t);
