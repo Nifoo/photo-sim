@@ -8,7 +8,7 @@ The point is cause and effect: why aperture, shutter speed, ISO, distance and fo
 
 ## What's in it
 
-- **Practice cards** with a target photo and layered help (hint → reveal setup + why → other ways). Built so far: *Blur the background*, *Compress the background*, and free mode.
+- **Practice cards** with a target photo and layered help (hint → reveal setup + why → other ways). Built so far: *Blur the background* (with the 85mm f/1.4, and again with the kit lens only), *Compress the background*, *Wide-angle close-up*, and free mode.
 - **Camera-style controls:** P/A/S/M mode dial, Auto ISO, exposure compensation, AF (eye / tap) and MF with focus peaking, matrix and spot metering, white balance, picture styles. Every setting is a scrolling command wheel.
 - **A lens bag** of five generic lenses (16–35 f/4 to 70–200 f/2.8), each limited to its real widest aperture and closest focus.
 - **Physics, not filters:** thin-lens accumulation for depth of field and bokeh, exposure from f-number / shutter / ISO, shot and read noise, handheld shake over the shutter time.
@@ -29,7 +29,7 @@ More detail on the engine and files: [`photo-sim/README.md`](photo-sim/README.md
 
 ## Status
 
-Proof of concept: one scene, two practice cards. Next up: port to Vite + TypeScript, a realism pass on assets, and more scenes (river at dusk, night street and stars, indoor, concert hall).
+Proof of concept: one scene, four practice cards. Next up: port to Vite + TypeScript, a realism pass on assets, and more scenes (river at dusk, night street and stars, indoor, concert hall).
 
 ## License
 

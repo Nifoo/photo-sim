@@ -125,8 +125,9 @@ A recurring pattern: do the same card twice with different gear ("kit lens f/4 o
 | # | Card | Lesson | Lenses | Position | Status |
 |---|---|---|---|---|---|
 | 1 | 背景虚化 Blur the background | aperture, focal length, distance; bokeh from string lights | kit, 50, 85 | yes | **built** |
+| 1b | 背景虚化 Blur the background — kit lens only | same card with the kit lens: open up, long end, get close; compare the "BG blur" number with card 1 | kit | yes | **built** |
 | 2 | 长焦压缩 Compress the background | compression comes from distance; the lens only keeps the framing | kit, 70–200 | yes (core) | **built** |
-| 3 | Wide-angle close-up / environmental portrait | distortion and exaggeration from closeness | 16–35, kit | yes | planned |
+| 3 | 广角近拍 Wide-angle close-up / environmental portrait | distortion and exaggeration from closeness | 16–35, kit | yes | **built** |
 | 6 | Freeze the cyclist | fast shutter vs ISO | kit, 70–200 | little | planned (needs a moving cyclist) |
 | 7 | Panning the cyclist | ~1/30 s while tracking; sharp subject, streaked background | kit, 70–200 | little (needs free aim) | planned |
 | 13 | Group at different depths | aperture vs which person you focus on | kit, 50 | some | planned (needs more people) |
