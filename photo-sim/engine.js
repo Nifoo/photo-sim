@@ -20,6 +20,28 @@ export const nearest = (arr, v, log = true) => {
   return arr[bi];
 };
 
+// The figure standing at the origin. Swap models here: `module` = glTF JSON string in a JS module
+// (artifact-host safe), or `url` = .glb/.gltf/.vrm loaded directly (local only). Rig and animation
+// are optional; if there is no "…head" bone, the eye-AF point comes from the bounding box.
+//   height: scale the figure to this many metres (null = keep the file's own size)
+//   center: move the figure's footprint onto the origin (for files with an odd pivot)
+//   eye:    eye-AF point = head bone + [up, forward] metres (default [0.06, 0])
+//   pose:   world-space bone rotations [boneName, axis, degrees] applied after loading (e.g. lower
+//           a T-pose's arms); axis is 'x' | 'y' | 'z' in the figure's frame (she faces +z)
+const SUBJECTS = {
+  michelle: { module: './assets/michelle.js', height: 1.68, clip: 'SambaDance', poseT: 17.47, rotY: 0, center: false },
+  // VRoid export (VRM 1.0 faces +z; a VRM 0.x file is turned around automatically)
+  mango: {
+    url: 'assets/source/mango.vrm', height: null, rotY: 0, center: true, eye: [0.06, 0.08],
+    pose: [
+      ['J_Bip_L_UpperArm', 'z', -68], ['J_Bip_R_UpperArm', 'z', 68],
+      ['J_Bip_L_LowerArm', 'y', 18], ['J_Bip_R_LowerArm', 'y', -18],
+      ['J_Bip_L_Hand', 'z', -6], ['J_Bip_R_Hand', 'z', 6],
+    ],
+  },
+};
+export const SUBJECT = SUBJECTS.mango;
+
 export const WORLD = {
   subject: new THREE.Vector3(0, 0, 0),
   tower: new THREE.Vector3(-18, 0, -600),
@@ -188,8 +210,13 @@ export class Engine {
     const hdr = await loadRGBEPng('assets/sky_rgb.png', 'assets/sky_exp.png');
     this.setupSky(hdr);
     onProgress('Loading model');
-    const gltfText = (await import('./assets/michelle.js')).default;
-    const gltf = await new Promise((res, rej) => new GLTFLoader().parse(gltfText, 'assets/', res, rej));
+    let gltf;
+    if (SUBJECT.module) { // glTF JSON string in a JS module (works on the artifact host)
+      const gltfText = (await import(SUBJECT.module)).default;
+      gltf = await new Promise((res, rej) => new GLTFLoader().parse(gltfText, 'assets/', res, rej));
+    } else gltf = await new GLTFLoader().loadAsync(SUBJECT.url); // .glb / .gltf / .vrm, local only
+    const ext = gltf.parser.json.extensions || {};
+    if (ext.VRMC_vrm || ext.VRM) prepareVRM(gltf, !!ext.VRM);
     this.setupSubject(gltf);
     onProgress('Building park');
     await this.buildPark();
@@ -274,29 +301,41 @@ export class Engine {
   setupSubject(gltf) {
     const root = gltf.scene;
     root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.envMapIntensity = 1; } } });
-    this.mixer = new THREE.AnimationMixer(root);
-    const clip = gltf.animations.find(a => a.name === 'SambaDance') || gltf.animations[0];
-    this.clip = clip;
-    this.action = this.mixer.clipAction(clip); this.action.play();
+    // animation is optional: a static, already-posed figure works too (the pose is frozen anyway)
+    const clip = gltf.animations.find(a => a.name === SUBJECT.clip) || gltf.animations[0];
+    if (clip) { this.mixer = new THREE.AnimationMixer(root); this.clip = clip; this.action = this.mixer.clipAction(clip); this.action.play(); }
+    root.rotation.y = (SUBJECT.rotY || 0) + (gltf.userData.vrm0 ? Math.PI : 0); // figure must face +z (toward the camera area)
     this.subjectRoot = root;
     this.scene.add(root);
     this.setPose(0.0);
-    const box = new THREE.Box3().setFromObject(root);
-    const hgt = box.max.y - box.min.y;
-    const s = 1.68 / hgt; root.scale.setScalar(s);
-    this.setPose(17.47);
+    let box = new THREE.Box3().setFromObject(root);
+    if (SUBJECT.height) root.scale.setScalar(SUBJECT.height / (box.max.y - box.min.y));
+    this.setPose(SUBJECT.poseT || 0);
+    if (SUBJECT.pose) applyPose(root, SUBJECT.pose);
+    if (SUBJECT.center) { // stand on the ground at the origin whatever the source file's pivot
+      box = new THREE.Box3().setFromObject(root);
+      root.position.x -= (box.min.x + box.max.x) / 2; root.position.z -= (box.min.z + box.max.z) / 2; root.position.y -= box.min.y;
+    }
     root.updateMatrixWorld(true);
     let head = null; root.traverse(o => { if (o.isBone && /head$/i.test(o.name) && !head) head = o; });
     this.headBone = head;
+    box = new THREE.Box3().setFromObject(root);
+    this.subjectTop = box.max.y;
   }
   setPose(t) {
     this.poseT = t;
-    this.mixer.setTime(t);
+    if (this.mixer) this.mixer.setTime(t);
     this.subjectRoot.updateMatrixWorld(true);
   }
   subjectFacePoint() {
     const p = new THREE.Vector3();
-    if (this.headBone) { this.headBone.getWorldPosition(p); p.y += 0.06; } else p.set(0, 1.55, 0);
+    if (this.headBone) {
+      // eye = head bone + [up, forward] metres; forward matters at f/1.4, where DOF is a few cm
+      const [up, fwd] = SUBJECT.eye || [0.06, 0];
+      this.headBone.getWorldPosition(p); p.y += up;
+      if (fwd) p.add(new THREE.Vector3(0, 0, fwd).applyQuaternion(this.subjectRoot.quaternion));
+    }
+    else p.set(0, this.subjectTop - 0.12, 0.08); // no rig: eyes ≈ 12 cm below the top of the head
     return p;
   }
   subjectAimPoint() { const p = this.subjectFacePoint(); p.y -= 0.35; return p; }
@@ -709,6 +748,47 @@ export class Engine {
   }
 }
 function fract(x) { return x - Math.floor(x); }
+
+// VRM (VRoid) files load as plain glTF, but their MToon / unlit materials ignore scene light. In this
+// engine's physical exposure pipeline that renders them near-black (unlit = fixed ~0.5 radiance vs a
+// sunlit scene), so swap every material for a lit MeshStandardMaterial with the same textures.
+function prepareVRM(gltf, isVrm0) {
+  gltf.userData.vrm0 = isVrm0; // VRM 0.x faces -z, VRM 1.0 faces +z
+  const conv = new Map();
+  const toStd = m => {
+    if (conv.has(m)) return conv.get(m);
+    const s = new THREE.MeshStandardMaterial({
+      name: m.name, map: m.map || null, color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
+      normalMap: m.normalMap || null, emissiveMap: null, emissive: new THREE.Color(0, 0, 0),
+      roughness: 0.75, metalness: 0, side: m.side, transparent: m.transparent,
+      alphaTest: m.alphaTest, depthWrite: m.depthWrite,
+    });
+    s.envMapIntensity = 1;
+    conv.set(m, s); return s;
+  };
+  gltf.scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.material = Array.isArray(o.material) ? o.material.map(toStd) : toStd(o.material);
+  });
+}
+
+// Rotate named bones about world-frame axes (robust to whatever local bone axes the file uses).
+function applyPose(root, pose) {
+  root.updateMatrixWorld(true);
+  const axes = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  const qr = new THREE.Quaternion(), rootQ = new THREE.Quaternion(), pw = new THREE.Quaternion();
+  root.getWorldQuaternion(rootQ);
+  for (const [name, axis, deg] of pose) {
+    const bone = root.getObjectByName(name);
+    if (!bone) { console.warn('pose: no bone', name); continue; }
+    const a = axes[axis].clone().applyQuaternion(rootQ); // figure frame → world
+    qr.setFromAxisAngle(a, THREE.MathUtils.degToRad(deg));
+    bone.parent.getWorldQuaternion(pw);
+    // local' = parentWorld⁻¹ · R · parentWorld · local
+    bone.quaternion.premultiply(pw.clone().invert().multiply(qr).multiply(pw));
+    bone.updateMatrixWorld(true);
+  }
+}
 
 // Radiance HDR stored losslessly as RGBE split across two PNGs (mantissa RGB, exponent gray)
 async function loadRGBEPng(rgbUrl, expUrl) {
