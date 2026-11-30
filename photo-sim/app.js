@@ -255,7 +255,7 @@ function drawOSD() {
     <span>${S.f}mm</span><span>DOF ${dofRange()}</span><span>${bgBlurText()}</span>`;
   const shot = curShot();
   $('osdtop').innerHTML = S.review && shot
-    ? `REVIEW · ${curTarget() ? 'drag across to compare with the target · ' : ''}click or change a setting to go back<div class="exif">${shot.exif}</div>`
+    ? `REVIEW · ${curTarget() ? 'drag or click to move the split · Compare / C / Esc for live view' : 'click or change a setting to go back'}<div class="exif">${shot.exif}</div>`
     : (S.af ? (S.afPoint ? 'AF · point' : 'AF · eye') : 'MF · focus peaking (red = in focus)') + (S.focusTooClose ? ' · <span style="color:#ff6b5b">too close to focus</span>' : '');
 }
 
@@ -331,7 +331,7 @@ vf.addEventListener('pointermove', e => {
   const dx = e.clientX - vdrag.x, dy = e.clientY - vdrag.y; if (Math.abs(dx) + Math.abs(dy) > 4) vdrag.moved = true;
   if (!vdrag.moved) return;
   if (vdrag.review) { // review: dragging moves the shot | target split
-    if (curTarget()) { cmpSplit = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); drawReview(); }
+    if (curTarget()) setSplit(e);
     return;
   }
   const hfov = 2 * Math.atan(SENSOR.w / 2 / S.f) * 180 / Math.PI, vfov = 2 * Math.atan(SENSOR.h / 2 / S.f) * 180 / Math.PI;
@@ -342,7 +342,9 @@ vf.addEventListener('pointermove', e => {
 vf.addEventListener('pointerup', e => {
   if (!vdrag) return; const { moved, review } = vdrag; vdrag = null;
   if (moved) return;
-  if (review) { S.review = false; drawOSD(); applyVfClasses(); return; }
+  // Compare is a toggle (like Ghost): while it's on, a click just moves the split; the Compare
+  // button (or C / Esc) turns it off. Plain review without a target still exits on a click.
+  if (review) { if (curTarget()) setSplit(e); else exitReview(); return; }
   if (!S.af) return;
   const r = vf.getBoundingClientRect(); const nx = (e.clientX - r.left) / r.width * 2 - 1, ny = -((e.clientY - r.top) / r.height * 2 - 1);
   const sp = spec(); eng.baseCamera(sp, eng.preview.w, eng.preview.h);
@@ -435,7 +437,8 @@ $('bApply').onclick = () => { if (S.card.target) applySetup(S.card.target); };
 $('shoot').onclick = () => shoot();
 const toggleGhost = () => { if (!S.card.target) return; S.ghost = !S.ghost; syncUI(); };
 $('bGhost').onclick = toggleGhost;
-$('bCompare').onclick = () => enterReview();
+const toggleCompare = () => { if (S.review) exitReview(); else enterReview(); };
+$('bCompare').onclick = toggleCompare;
 // hold the target image to see it full size in the viewfinder
 const timg = $('timg');
 timg.addEventListener('pointerdown', e => { if (!curTarget()) return; S.peek = true; applyVfClasses(); timg.setPointerCapture(e.pointerId); });
@@ -445,6 +448,8 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); const st = e.shiftKey ? 2 : (S.mapZoom === 'near' ? 0.25 : 1);
   if (k === ' ') { e.preventDefault(); shoot(); return; }
   if (k === 'g') { toggleGhost(); return; }
+  if (k === 'c') { toggleCompare(); return; }
+  if (k === 'escape' && S.review) { exitReview(); return; }
   const mv = { w: [0, -st], s: [0, st], a: [-st, 0], d: [st, 0] }[k];
   if (mv) { S.x += mv[0]; S.z += mv[1]; clampPos(); S.review = false; markGeom(); syncUI(); }
 });
@@ -478,11 +483,14 @@ function drawReview() {
   }
 }
 function enterReview() { if (!curShot()) return; S.review = true; drawReview(); drawOSD(); applyVfClasses(); }
+function exitReview() { S.review = false; drawOSD(); applyVfClasses(); }
+function setSplit(e) { const r = vf.getBoundingClientRect(); cmpSplit = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); drawReview(); }
 // viewfinder modes as CSS classes; applied on every state change and every frame
 function applyVfClasses() {
   const v = $('vf'), hasT = !!curTarget();
   v.classList.toggle('reviewing', S.review);
   v.classList.toggle('comparing', S.review && hasT);
+  $('bCompare').classList.toggle('on', S.review && hasT);
   v.classList.toggle('ghost', S.ghost && hasT);
   v.classList.toggle('peek', S.peek && hasT);
   v.classList.toggle('spotm', S.metering === 'spot');
